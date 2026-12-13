@@ -1,6 +1,16 @@
 package com.realshot.ai.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,22 +58,42 @@ fun HomeScreen(vm: AppViewModel, go: (Screen) -> Unit) {
         go(Screen.Edit)
     }
 
+    val importForDouble = rememberImagePicker { uri ->
+        vm.importUri(uri)
+        vm.openTool("Double")
+        go(Screen.Edit)
+    }
+
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Column {
-            Text("RealShot AI", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Ubah gambar AI menjadi tampilan foto kamera smartphone", color = Muted, fontSize = 13.sp)
-        }
-
-        Button(onClick = importForEdit, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(14.dp)) {
-            Text("Import Image", fontWeight = FontWeight.SemiBold)
+        // ---- hero
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF2A1D0C), Color(0xFF15171C), Color(0xFF0E1218))))
+                .border(1.dp, Line, RoundedCornerShape(24.dp))
+                .padding(20.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("REALSHOT AI", fontSize = 11.sp, letterSpacing = 3.sp, color = Amber, fontWeight = FontWeight.SemiBold)
+                Text("Gambar AI jadi tampak seperti foto kamera", fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
+                Text(
+                    "Analisis nyata pada gambar, penyesuaian otomatis, dan semuanya diproses di perangkat Anda.",
+                    color = Muted, fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                GradientPill("Import Image", onClick = importForEdit, modifier = Modifier.fillMaxWidth())
+            }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ActionCard("Auto Realism", "Analisis gambar lalu terapkan otomatis", Modifier.weight(1f)) { quickStart() }
-            ActionCard("Double Exposure", "Gabungkan dua foto menjadi satu komposisi", Modifier.weight(1f)) { go(Screen.Double) }
+            ActionCard("Auto Realism", "Analisis gambar lalu terapkan otomatis", "A", Modifier.weight(1f)) { quickStart() }
+            ActionCard("Double Exposure", "Gabungkan Image 2 ke foto yang sedang diedit", "◐", Modifier.weight(1f)) {
+                if (vm.session != null) go(Screen.Double) else importForDouble()
+            }
         }
 
         val s = vm.session
@@ -78,7 +108,7 @@ fun HomeScreen(vm: AppViewModel, go: (Screen) -> Unit) {
             }
         }
 
-        Text("Proyek terbaru", fontWeight = FontWeight.SemiBold)
+        Text("Proyek terbaru", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         if (vm.projects.isEmpty()) {
             Text("Belum ada proyek. Import gambar untuk memulai.", color = Muted, fontSize = 13.sp)
         } else {
@@ -96,7 +126,7 @@ fun HomeScreen(vm: AppViewModel, go: (Screen) -> Unit) {
             }
         }
 
-        Text("Koleksi preset", fontWeight = FontWeight.SemiBold)
+        Text("Koleksi preset", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(Presets.all, key = { it.id }) { p ->
                 Card(
@@ -109,7 +139,8 @@ fun HomeScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                         }
                     },
                     colors = CardDefaults.cardColors(containerColor = Panel),
-                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Line),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -122,14 +153,19 @@ fun HomeScreen(vm: AppViewModel, go: (Screen) -> Unit) {
 }
 
 @Composable
-private fun ActionCard(title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+private fun ActionCard(title: String, subtitle: String, glyph: String, modifier: Modifier, onClick: () -> Unit) {
     Card(
         modifier = modifier.clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = PanelHi),
-        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        border = BorderStroke(1.dp, Line),
+        shape = RoundedCornerShape(18.dp),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, color = Amber)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(Amber.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) { Text(glyph, color = Amber, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Text(subtitle, fontSize = 12.sp, color = Muted)
         }
     }

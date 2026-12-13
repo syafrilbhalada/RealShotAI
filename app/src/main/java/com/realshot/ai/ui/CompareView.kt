@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,18 +51,45 @@ enum class CompareMode(val label: String) {
     Before("Asli"),
 }
 
+/** Gestur kanvas khusus (mis. Double Exposure): menggantikan zoom/geser saat aktif. Koordinat dalam fraksi gambar 0..1. */
+class CanvasGesture(
+    val paint: Boolean,
+    val onTransform: (pan: Offset, zoom: Float, rotationDeg: Float) -> Unit,
+    val onStrokeStart: () -> Unit,
+    val onStroke: (x0: Float, y0: Float, x1: Float, y1: Float) -> Unit,
+    val onStrokeEnd: () -> Unit,
+)
+
 /**
  * Tampilan pratinjau dengan perbandingan before/after. Semua mode berbagi satu transformasi zoom/geser
  * (cubit untuk zoom, seret untuk menggeser, ketuk dua kali untuk reset) sehingga detail kulit/cahaya
  * dapat dibandingkan pada posisi yang persis sama.
  */
 @Composable
-fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Modifier = Modifier) {
+fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Modifier = Modifier, canvasGesture: CanvasGesture? = null) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var frac by remember { mutableFloatStateOf(0.5f) }
     var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }
     val afterBmp = after ?: before
+    val gestureNow by rememberUpdatedState(canvasGesture)
+    val gestureOn = canvasGesture != null
+    val gesturePaint = canvasGesture?.paint == true
+    val afterNow by rememberUpdatedState(afterBmp)
+    if (gestureOn && (scale != 1f || offset != Offset.Zero)) { scale = 1f; offset = Offset.Zero }
+
+    fun fracOf(p: Offset): Offset {
+        val iw = afterNow.width.toFloat(); val ih = afterNow.height.toFloat()
+        val k = minOf(boxSize.width / iw, boxSize.height / ih)
+        val dw = iw * k; val dh = ih * k
+        val l = (boxSize.width - dw) / 2f; val t = (boxSize.height - dh) / 2f
+        return Offset(((p.x - l) / dw).coerceIn(0f, 1f), ((p.y - t) / dh).coerceIn(0f, 1f))
+    }
+    fun dispSize(): Offset {
+        val iw = afterNow.width.toFloat(); val ih = afterNow.height.toFloat()
+        val k = minOf(boxSize.width / iw, boxSize.height / ih)
+        return Offset(iw * k, ih * k)
+    }
 
     fun clampOffset(o: Offset, s: Float): Offset {
         val maxX = boxSize.width * (s - 1f) / 2f
@@ -74,15 +102,39 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
             .background(Color.Black)
             .clipToBounds()
             .onSizeChanged { boxSize = it }
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val ns = (scale * zoom).coerceIn(1f, 8f)
-                    scale = ns
-                    offset = if (ns <= 1.001f) Offset.Zero else clampOffset(offset + pan, ns)
+            .pointerInput(gestureOn, gesturePaint) {
+                if (!gestureOn) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val ns = (scale * zoom).coerceIn(1f, 8f)
+                        scale = ns
+                        offset = if (ns <= 1.001f) Offset.Zero else clampOffset(offset + pan, ns)
+                    }
+                } else if (gesturePaint) {
+                    var prev = Offset.Zero
+                    detectDragGestures(
+                        onDragStart = {
+                            prev = fracOf(it)
+                            gestureNow?.onStrokeStart()
+                            gestureNow?.onStroke(prev.x, prev.y, prev.x, prev.y)
+                        },
+                        onDrag = { ch, _ ->
+                            ch.consume()
+                            val p = fracOf(ch.position)
+                            gestureNow?.onStroke(prev.x, prev.y, p.x, p.y)
+                            prev = p
+                        },
+                        onDragEnd = { gestureNow?.onStrokeEnd() },
+                        onDragCancel = { gestureNow?.onStrokeEnd() },
+                    )
+                } else {
+                    detectTransformGestures { _, pan, zoom, rot ->
+                        val d = dispSize()
+                        gestureNow?.onTransform(Offset(pan.x / d.x, pan.y / d.y), zoom, rot)
+                    }
                 }
             }
-            .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = {
+            .pointerInput(gestureOn) {
+                if (!gestureOn) detectTapGestures(onDoubleTap = {
                     if (scale > 1.05f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f
                 })
             },

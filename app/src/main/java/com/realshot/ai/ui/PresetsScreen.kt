@@ -18,8 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -64,12 +62,11 @@ fun PresetsScreen(vm: AppViewModel, go: (Screen) -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Smart Auto Presets", fontWeight = FontWeight.Bold, fontSize = 22.sp)
                 Text("Intensitas: ${(vm.presetIntensity * 100).roundToInt()}%", fontSize = 12.sp, color = Muted)
-                Slider(
+                SlimSlider(
                     value = vm.presetIntensity,
                     onValueChange = { vm.presetIntensity = it },
                     onValueChangeFinished = { vm.activePresetId?.let { id -> vm.applyPreset(id) } },
                     valueRange = 0f..1.2f,
-                    colors = SliderDefaults.colors(thumbColor = Amber, activeTrackColor = Amber),
                 )
                 if (vm.report == null) Text("Menunggu analisis gambar…", fontSize = 12.sp, color = Muted)
             }

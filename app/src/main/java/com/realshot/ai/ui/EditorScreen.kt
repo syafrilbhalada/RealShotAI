@@ -1,6 +1,15 @@
 package com.realshot.ai.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -44,6 +52,7 @@ private enum class Tool(val label: String, val group: String?) {
     Skin("Kulit", Groups.SKIN),
     Camera("Kamera", Groups.CAMERA),
     Effects("Efek", Groups.EFFECTS),
+    Double("Double Exposure", null),
     Hsl("HSL", null),
     Curve("Curve", null),
     Balance("Color Balance", Groups.BALANCE),
@@ -59,65 +68,120 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
         return
     }
     var modeName by rememberSaveable { mutableStateOf(CompareMode.After.name) }
-    var toolName by rememberSaveable { mutableStateOf(Tool.Light.name) }
     var showExport by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showFull by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
-    val mode = CompareMode.valueOf(modeName)
-    val tool = Tool.valueOf(toolName)
+    val tool = Tool.values().firstOrNull { it.name == vm.editorTool } ?: Tool.Light
+    val de = s.de
+    val deActive = tool == Tool.Double && de.overlay != null
+    val mode = if (deActive) CompareMode.After else CompareMode.valueOf(modeName)
+
+    val gesture = if (deActive) CanvasGesture(
+        paint = de.tool != DeTool.Move,
+        onTransform = { pan, zoom, rot ->
+            de.tx = (de.tx + pan.x).coerceIn(-1.5f, 1.5f)
+            de.ty = (de.ty + pan.y).coerceIn(-1.5f, 1.5f)
+            de.scaleK = (de.scaleK * zoom).coerceIn(0.2f, 5f)
+            de.rot = (((de.rot + rot) + 180f) % 360f + 360f) % 360f - 180f
+        },
+        onStrokeStart = { de.beginStroke() },
+        onStroke = { x0, y0, x1, y1 -> de.paint(x0, y0, x1, y1) },
+        onStrokeEnd = { vm.persistDe() },
+    ) else null
 
     Column(Modifier.fillMaxSize()) {
-        // ---- toolbar
+        // ---- bilah atas
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                Text(s.meta.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
-                Text("${s.meta.width}×${s.meta.height}", fontSize = 11.sp, color = Muted)
+            Column(Modifier.weight(1f)) {
+                Text(s.meta.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+                Text("${s.meta.width}×${s.meta.height} px", fontSize = 11.sp, color = Muted)
             }
-            TextButton(onClick = { vm.undo() }, enabled = vm.undoCount > 0) { Text("↶ Undo") }
-            TextButton(onClick = { vm.redo() }, enabled = vm.redoCount > 0) { Text("↷ Redo") }
-            TextButton(onClick = { confirmReset = true }, enabled = !vm.params.isIdentity()) { Text("Reset") }
-            Button(onClick = { showExport = true }) { Text("Export") }
-        }
-        LazyRow(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(CompareMode.values().toList()) { m ->
-                FilterChip(selected = mode == m, onClick = { modeName = m.name }, label = { Text(m.label, fontSize = 12.sp) })
-            }
-            item { OutlinedButton(onClick = { showFull = true }) { Text("Layar penuh", fontSize = 12.sp) } }
-            item { OutlinedButton(onClick = { showInfo = true }) { Text("Info asal", fontSize = 12.sp) } }
+            TopAction("↶", enabled = vm.undoCount > 0) { vm.undo() }
+            TopAction("↷", enabled = vm.redoCount > 0) { vm.redo() }
+            TopAction("⟲", enabled = !vm.params.isIdentity()) { confirmReset = true }
+            Spacer(Modifier.width(6.dp))
+            GradientPill("Export", onClick = { showExport = true })
         }
 
-        // ---- preview
+        // ---- mode perbandingan (segmented)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(50)).background(PanelHi).padding(3.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                for (m in CompareMode.values()) {
+                    val sel = mode == m
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (sel) Amber else Color.Transparent)
+                            .clickable(enabled = !deActive) { modeName = m.name }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(m.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (sel) Color(0xFF1A1200) else Muted)
+                    }
+                }
+            }
+            TopAction("⤢") { showFull = true }
+            TopAction("ⓘ") { showInfo = true }
+        }
+
+        // ---- pratinjau
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
-            CompareView(s.previewBmp, vm.rendered, mode, Modifier.fillMaxSize())
-            if (vm.rendering) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = Amber)
-        }
-
-        // ---- tools
-        LazyRow(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(Tool.values().toList()) { t ->
-                FilterChip(selected = tool == t, onClick = { toolName = t.name }, label = { Text(t.label, fontSize = 12.sp) })
+            CompareView(s.previewBmp, vm.rendered, mode, Modifier.fillMaxSize(), canvasGesture = gesture)
+            if (vm.rendering) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).height(2.dp), color = Amber, trackColor = Color.Transparent)
+            if (deActive) {
+                Text(
+                    if (de.tool == DeTool.Move) "Seret / cubit untuk memposisikan Image 2" else if (de.tool == DeTool.Erase) "Mode Erase" else "Mode Restore",
+                    fontSize = 11.sp, color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp),
+                )
             }
         }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 270.dp)
-                .background(Panel)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            ToolPanel(vm, tool)
+
+        // ---- tab alat (garis bawah)
+        Column(Modifier.fillMaxWidth().background(Panel)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+            LazyRow(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(Tool.values().toList()) { t ->
+                    val sel = tool == t
+                    Column(
+                        Modifier.clickable { vm.editorTool = t.name }.padding(horizontal = 10.dp).padding(top = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            t.label, fontSize = 13.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (sel) Amber else Muted,
+                            modifier = Modifier.padding(bottom = 7.dp),
+                        )
+                        Box(Modifier.height(2.dp).width(24.dp).background(if (sel) Amber else Color.Transparent, RoundedCornerShape(2.dp)))
+                    }
+                }
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ToolPanel(vm, tool)
+            }
         }
     }
 
@@ -133,7 +197,7 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (m in CompareMode.values()) {
-                        FilterChip(selected = fm == m, onClick = { fm = m }, label = { Text(m.label, fontSize = 12.sp) })
+                        RsChip(selected = fm == m, onClick = { fm = m }, label = { Text(m.label, fontSize = 12.sp) })
                     }
                 }
                 Button(onClick = { showFull = false }, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)) { Text("Tutup") }
@@ -152,10 +216,21 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
 }
 
 @Composable
+private fun TopAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 18.sp, color = if (enabled) Color(0xFFECECEC) else Muted.copy(alpha = 0.4f))
+    }
+}
+
+@Composable
 private fun ToolPanel(vm: AppViewModel, tool: Tool) {
     val p = vm.params
     when (tool) {
         Tool.Histogram -> HistogramView(vm.histogram, Modifier.fillMaxWidth())
+        Tool.Double -> DoubleExposurePanel(vm)
         Tool.Curve -> CurveEditor(
             params = p,
             onLive = { ch, pts -> vm.setCurve(ch, pts) },
@@ -191,9 +266,9 @@ private fun EmptyEditor(vm: AppViewModel, go: (Screen) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("Belum ada gambar", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Text("Import gambar untuk mulai mengedit, atau buka proyek dari Riwayat.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+        Text("Import gambar untuk mulai mengedit, atau buka proyek dari Riwayat. Double Exposure tersedia di dalam editor memakai foto yang sedang Anda edit.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = pick) { Text("Import Image") }
+            GradientPill("Import Image", onClick = pick)
             OutlinedButton(onClick = { go(Screen.History) }) { Text("Riwayat") }
         }
     }

@@ -14,12 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,22 +90,21 @@ fun ExportDialog(vm: AppViewModel, onClose: () -> Unit) {
                         Text("Format", fontSize = 12.sp, color = Muted)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (f in ExportFormat.values()) {
-                                FilterChip(selected = opts.format == f, onClick = { opts = opts.copy(format = f) }, label = { Text(f.label) })
+                                RsChip(selected = opts.format == f, onClick = { opts = opts.copy(format = f) }, label = { Text(f.label) })
                             }
                         }
                         Text("Resolusi", fontSize = 12.sp, color = Muted)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = opts.resolution == ResolutionMode.ORIGINAL, onClick = { opts = opts.copy(resolution = ResolutionMode.ORIGINAL) }, label = { Text("Asli") })
-                            FilterChip(selected = opts.resolution == ResolutionMode.HIGH, onClick = { opts = opts.copy(resolution = ResolutionMode.HIGH) }, label = { Text("High 4096") })
-                            FilterChip(selected = opts.resolution == ResolutionMode.CUSTOM, onClick = { opts = opts.copy(resolution = ResolutionMode.CUSTOM) }, label = { Text("Custom") })
+                            RsChip(selected = opts.resolution == ResolutionMode.ORIGINAL, onClick = { opts = opts.copy(resolution = ResolutionMode.ORIGINAL) }, label = { Text("Asli") })
+                            RsChip(selected = opts.resolution == ResolutionMode.HIGH, onClick = { opts = opts.copy(resolution = ResolutionMode.HIGH) }, label = { Text("High 4096") })
+                            RsChip(selected = opts.resolution == ResolutionMode.CUSTOM, onClick = { opts = opts.copy(resolution = ResolutionMode.CUSTOM) }, label = { Text("Custom") })
                         }
                         if (opts.resolution == ResolutionMode.CUSTOM) {
                             Text("Sisi terpanjang: ${opts.customLongSide} px", fontSize = 12.sp)
-                            Slider(
+                            SlimSlider(
                                 value = opts.customLongSide.toFloat(),
                                 onValueChange = { opts = opts.copy(customLongSide = ((it / 64f).roundToInt() * 64).coerceIn(256, 8192)) },
                                 valueRange = 256f..8192f,
-                                colors = SliderDefaults.colors(thumbColor = Amber, activeTrackColor = Amber),
                             )
                         }
                         if (s != null) {
@@ -117,11 +113,10 @@ fun ExportDialog(vm: AppViewModel, onClose: () -> Unit) {
                         }
                         if (opts.format != ExportFormat.PNG) {
                             Text("Kualitas: ${opts.quality}", fontSize = 12.sp)
-                            Slider(
+                            SlimSlider(
                                 value = opts.quality.toFloat(),
                                 onValueChange = { opts = opts.copy(quality = it.roundToInt()) },
                                 valueRange = 50f..100f,
-                                colors = SliderDefaults.colors(thumbColor = Amber, activeTrackColor = Amber),
                             )
                         }
                         if (opts.format == ExportFormat.JPG) {

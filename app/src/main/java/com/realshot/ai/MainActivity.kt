@@ -9,6 +9,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -48,7 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.realshot.ai.ui.AppViewModel
 import com.realshot.ai.ui.AutoScreen
 import com.realshot.ai.ui.Amber
-import com.realshot.ai.ui.DoubleExposureScreen
+import com.realshot.ai.ui.Line
 import com.realshot.ai.ui.EditorScreen
 import com.realshot.ai.ui.HistoryScreen
 import com.realshot.ai.ui.HomeScreen
@@ -88,7 +94,15 @@ class MainActivity : ComponentActivity() {
 fun RealShotApp(vm: AppViewModel = viewModel()) {
     var screenName by rememberSaveable { mutableStateOf(Screen.Home.name) }
     val screen = Screen.valueOf(screenName)
-    val go: (Screen) -> Unit = { screenName = it.name }
+    val go: (Screen) -> Unit = { target ->
+        when {
+            // Double Exposure kini bagian dari editor: foto yang sedang diedit otomatis menjadi Image 1.
+            target == Screen.Double -> { vm.openTool("Double"); screenName = Screen.Edit.name }
+            target == Screen.Edit && screen == Screen.Edit && vm.editorTool == "Double" -> { vm.openTool("Light") }
+            else -> screenName = target.name
+        }
+    }
+    val highlighted = if (screen == Screen.Edit && vm.editorTool == "Double") Screen.Double else screen
     val snack = remember { SnackbarHostState() }
 
     LaunchedEffect(vm.message) {
@@ -111,7 +125,7 @@ fun RealShotApp(vm: AppViewModel = viewModel()) {
                     Screen.Home -> HomeScreen(vm, go)
                     Screen.Edit -> EditorScreen(vm, go)
                     Screen.Auto -> AutoScreen(vm, go)
-                    Screen.Double -> DoubleExposureScreen(vm, go)
+                    Screen.Double -> EditorScreen(vm, go)
                     Screen.Presets -> PresetsScreen(vm, go)
                     Screen.History -> HistoryScreen(vm, go)
                     Screen.Settings -> SettingsScreen(vm)
@@ -121,7 +135,7 @@ fun RealShotApp(vm: AppViewModel = viewModel()) {
                 }
                 SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
             }
-            BottomBar(screen, go)
+            BottomBar(highlighted, go)
         }
         val b = vm.busy
         if (b != null) {
@@ -137,18 +151,36 @@ fun RealShotApp(vm: AppViewModel = viewModel()) {
 
 @Composable
 private fun BottomBar(current: Screen, go: (Screen) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(Panel).padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        for (s in Screen.values()) {
-            val sel = s == current
-            Column(
-                Modifier.weight(1f).clickable { go(s) }.padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(s.icon, contentDescription = s.label, tint = if (sel) Amber else Muted, modifier = Modifier.padding(bottom = 2.dp))
-                Text(s.label, fontSize = 10.sp, color = if (sel) Amber else Muted, maxLines = 1)
+    Column(Modifier.fillMaxWidth().background(Panel)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            for (s in Screen.values()) {
+                val sel = s == current
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { go(s) }
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (sel) Amber.copy(alpha = 0.16f) else Color.Transparent)
+                            .padding(horizontal = 14.dp, vertical = 3.dp),
+                    ) {
+                        Icon(s.icon, contentDescription = s.label, tint = if (sel) Amber else Muted, modifier = Modifier.size(22.dp))
+                    }
+                    Text(
+                        s.label, fontSize = 10.sp, maxLines = 1,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (sel) Amber else Muted,
+                    )
+                }
             }
         }
     }

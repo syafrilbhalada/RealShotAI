@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,8 +56,8 @@ fun HistogramView(data: HistogramData?, modifier: Modifier = Modifier) {
     var showRgb by remember { mutableStateOf(true) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = showRgb, onClick = { showRgb = true }, label = { Text("RGB") })
-            FilterChip(selected = !showRgb, onClick = { showRgb = false }, label = { Text("Luminance") })
+            RsChip(selected = showRgb, onClick = { showRgb = true }, label = { Text("RGB") })
+            RsChip(selected = !showRgb, onClick = { showRgb = false }, label = { Text("Luminance") })
         }
         Canvas(
             Modifier.fillMaxWidth().height(110.dp).background(Color(0xFF0B0C0F), RoundedCornerShape(10.dp)),
@@ -115,7 +114,7 @@ fun CurveEditor(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (c in 0 until 4) {
-                FilterChip(selected = channel == c, onClick = { channel = c }, label = { Text(CurveChannel.labels[c]) })
+                RsChip(selected = channel == c, onClick = { channel = c }, label = { Text(CurveChannel.labels[c]) })
             }
         }
         Canvas(

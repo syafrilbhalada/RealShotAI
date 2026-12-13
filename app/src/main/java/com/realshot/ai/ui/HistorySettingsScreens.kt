@@ -13,11 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -115,7 +112,7 @@ fun SettingsScreen(vm: AppViewModel) {
             Text("Resolusi pratinjau editor (sisi terpanjang): ${st.previewLongSide} px", fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (v in listOf(1024, 1280, 1600, 2048)) {
-                    FilterChip(selected = st.previewLongSide == v, onClick = { vm.updateSettings(st.copy(previewLongSide = v)) }, label = { Text("$v") })
+                    RsChip(selected = st.previewLongSide == v, onClick = { vm.updateSettings(st.copy(previewLongSide = v)) }, label = { Text("$v") })
                 }
             }
             Text("Berlaku untuk gambar yang dibuka berikutnya. Export selalu memakai file asli pada resolusi penuh.", fontSize = 11.sp, color = Muted)
@@ -124,15 +121,14 @@ fun SettingsScreen(vm: AppViewModel) {
         SectionCard("Export bawaan") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (f in ExportFormat.values()) {
-                    FilterChip(selected = st.exportFormat == f, onClick = { vm.updateSettings(st.copy(exportFormat = f)) }, label = { Text(f.label) })
+                    RsChip(selected = st.exportFormat == f, onClick = { vm.updateSettings(st.copy(exportFormat = f)) }, label = { Text(f.label) })
                 }
             }
             Text("Kualitas JPG/WebP: ${st.jpegQuality}", fontSize = 13.sp)
-            Slider(
+            SlimSlider(
                 value = st.jpegQuality.toFloat(),
                 onValueChange = { vm.updateSettings(st.copy(jpegQuality = it.roundToInt())) },
                 valueRange = 50f..100f,
-                colors = SliderDefaults.colors(thumbColor = Amber, activeTrackColor = Amber),
             )
             SwitchRow("Pertahankan EXIF/metadata (JPG)", st.keepMetadata) { vm.updateSettings(st.copy(keepMetadata = it)) }
             SwitchRow("Hapus lokasi GPS saat export", st.stripGps) { vm.updateSettings(st.copy(stripGps = it)) }
@@ -150,7 +146,9 @@ fun SettingsScreen(vm: AppViewModel) {
         }
 
         SectionCard("Tentang") {
-            Text("RealShot AI 1.0.0", fontWeight = FontWeight.SemiBold)
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (_: Exception) { "" } }
+            Text("RealShot AI $ver", fontWeight = FontWeight.SemiBold)
             Text(
                 "Mesin pemrosesan: pipeline CPU multi-thread non-destruktif (Kotlin).\n" +
                     "Analisis: statistik piksel + ML Kit Face Detection (on-device).\n" +

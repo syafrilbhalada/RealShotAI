@@ -118,6 +118,39 @@ class ProjectStore(private val ctx: Context) {
         return m
     }
 
+    // ---- layer Double Exposure per proyek
+    fun deOverlayFile(id: String): File = File(dir(id), "de_overlay.bin")
+
+    fun copyDeOverlay(id: String, uri: Uri) {
+        ctx.contentResolver.openInputStream(uri)?.use { i -> deOverlayFile(id).outputStream().use { i.copyTo(it) } }
+            ?: throw java.io.IOException("Tidak dapat membuka gambar layer")
+    }
+
+    fun saveDe(id: String, json: String, mask: ByteArray?) {
+        atomicWrite(File(dir(id), "de.json"), json)
+        if (mask != null) File(dir(id), "de_mask.bin").writeBytes(mask)
+    }
+
+    fun loadDeJson(id: String): JSONObject? = try {
+        val f = File(dir(id), "de.json")
+        if (f.exists() && deOverlayFile(id).exists()) JSONObject(f.readText()) else null
+    } catch (_: Exception) {
+        null
+    }
+
+    fun loadDeMask(id: String): ByteArray? = try {
+        val f = File(dir(id), "de_mask.bin")
+        if (f.exists()) f.readBytes() else null
+    } catch (_: Exception) {
+        null
+    }
+
+    fun clearDe(id: String) {
+        File(dir(id), "de.json").delete()
+        File(dir(id), "de_mask.bin").delete()
+        deOverlayFile(id).delete()
+    }
+
     fun saveThumb(id: String, bmp: Bitmap) {
         try {
             val s = 320f / maxOf(bmp.width, bmp.height)

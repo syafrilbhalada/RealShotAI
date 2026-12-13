@@ -20,7 +20,19 @@ import com.realshot.ai.data.ImageIO
 import com.realshot.ai.data.Prefs
 import com.realshot.ai.data.ProjectMeta
 import com.realshot.ai.data.ProjectStore
+import com.realshot.ai.data.DeCompose
+import com.realshot.ai.engine.BlendMode
+import com.realshot.ai.engine.BrushMask
+import com.realshot.ai.engine.DoubleExposureEngine
+import com.realshot.ai.engine.ExposureSettings
+import com.realshot.ai.engine.GradientSpec
 import com.realshot.ai.engine.CurvePoint
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.roundToInt
 import com.realshot.ai.engine.EditParams
 import com.realshot.ai.engine.Histogram
 import com.realshot.ai.engine.HistogramData
@@ -48,6 +60,9 @@ class Session(
 ) {
     var mask: FloatArray? = null
     var faceWidthPx: Float = 0f
+
+    /** Layer Double Exposure untuk foto yang sedang diedit (Image 1 = hasil edit saat ini). */
+    val de = DeState(pw, ph)
 }
 
 class ExportUi(
@@ -98,6 +113,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var gestureBase: EditParams? = null
     private val renderRequests = Channel<Unit>(Channel.CONFLATED)
     private var pendingAfterLoad: ((AppViewModel) -> Unit)? = null
+
+    /** Tab alat di editor ("Light", "Double", …). Dipakai agar menu lain bisa membuka tab tertentu. */
+    var editorTool by mutableStateOf("Light")
+    private var deJob: Job? = null
+    private var dePersistJob: Job? = null
+    private var layerKey: List<Any>? = null
+    private var layerCache: IntArray? = null
+    private var maskKey: List<Any?>? = null
+    private var maskCache: FloatArray? = null
 
     init {
         refreshProjects()
@@ -156,8 +180,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 Session(meta, bmp, ImageIO.pixels(bmp), bmp.width, bmp.height)
             }
             val saved = withContext(Dispatchers.IO) { store.loadParams(meta.id) }
+            withContext(Dispatchers.IO) { loadDe(s) }
             session = s
             params = saved
+            startDeWatch(s)
             undo.clear(); redo.clear(); syncUndo()
             report = null; autoItems = emptyList(); faceError = null
             presetThumbs = emptyMap(); presetOriginalThumb = null; activePresetId = null
@@ -218,6 +244,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeProject() {
+        deJob?.cancel(); dePersistJob?.cancel()
         session = null; rendered = null; report = null; histogram = null
         params = EditParams(); undo.clear(); redo.clear(); syncUndo()
         autoItems = emptyList(); presetThumbs = emptyMap(); activePresetId = null
@@ -341,6 +368,116 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         autoItems = emptyList()
     }
 
+    // ------------------------------------------------------------------ Double Exposure (terpadu di editor)
+
+    /** Buka editor pada tab tertentu; dipakai menu Double dan kartu di Home. */
+    fun openTool(name: String) { editorTool = name }
+
+    fun setDeOverlay(uri: Uri) {
+        val s = session ?: return
+        viewModelScope.launch {
+            busy = "Memuat Image 2…"
+            try {
+                val bmp = withContext(Dispatchers.IO) {
+                    store.copyDeOverlay(s.meta.id, uri)
+                    ImageIO.decode(store.deOverlayFile(s.meta.id), 1600)
+                }
+                if (session !== s) return@launch
+                val first = s.de.overlay == null
+                s.de.overlay = bmp
+                if (first) s.de.resetLayer()
+                s.de.version++
+                busy = null
+                persistDe()
+            } catch (e: Throwable) {
+                busy = null
+                message = "Gagal membuka Image 2: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+    }
+
+    fun clearDe() {
+        val s = session ?: return
+        s.de.clear()
+        layerKey = null; layerCache = null; maskKey = null; maskCache = null
+        viewModelScope.launch(Dispatchers.IO) { store.clearDe(s.meta.id) }
+        requestRender()
+    }
+
+    private fun startDeWatch(s: Session) {
+        deJob?.cancel()
+        deJob = viewModelScope.launch {
+            snapshotFlow { s.de.key() }.collect {
+                requestRender()
+                if (s.de.overlay != null) persistDe()
+            }
+        }
+    }
+
+    /** Simpan layer DE (debounce) agar ikut tersimpan pada proyek. */
+    fun persistDe() {
+        val s = session ?: return
+        if (!settings.autoSaveHistory) return
+        dePersistJob?.cancel()
+        dePersistJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(700)
+            val de = s.de
+            if (de.overlay == null) return@launch
+            try {
+                val st = de.settings
+                val j = JSONObject()
+                    .put("blend", st.blend.name).put("opacity", st.opacity.toDouble())
+                    .put("brightness", st.brightness.toDouble()).put("contrast", st.contrast.toDouble())
+                    .put("colorBlend", st.colorBlend.toDouble()).put("invert", st.invertOverlay)
+                    .put("tx", de.tx.toDouble()).put("ty", de.ty.toDouble())
+                    .put("k", de.scaleK.toDouble()).put("rot", de.rot.toDouble())
+                    .put("feather", de.feather.toDouble())
+                    .put("gradOn", de.gradEnabled).put("gradAngle", de.gradAngle.toDouble())
+                    .put("gradStart", de.gradStart.toDouble()).put("gradEnd", de.gradEnd.toDouble())
+                    .put("gradInvert", de.gradInvert)
+                    .put("template", de.template ?: "")
+                    .put("mw", s.pw).put("mh", s.ph)
+                val b = de.brushCopy()
+                val bytes = ByteArray(b.size) { (b[it] * 255f).roundToInt().coerceIn(0, 255).toByte() }
+                store.saveDe(s.meta.id, j.toString(), bytes)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun loadDe(s: Session) {
+        val j = store.loadDeJson(s.meta.id) ?: return
+        try {
+            val bmp = ImageIO.decode(store.deOverlayFile(s.meta.id), 1600)
+            val de = s.de
+            de.settings = ExposureSettings(
+                blend = try { BlendMode.valueOf(j.optString("blend", "Screen")) } catch (_: Exception) { BlendMode.Screen },
+                opacity = j.optDouble("opacity", 0.8).toFloat(),
+                brightness = j.optDouble("brightness", 0.0).toFloat(),
+                contrast = j.optDouble("contrast", 0.0).toFloat(),
+                colorBlend = j.optDouble("colorBlend", 0.0).toFloat(),
+                invertOverlay = j.optBoolean("invert", false),
+            )
+            de.tx = j.optDouble("tx", 0.0).toFloat(); de.ty = j.optDouble("ty", 0.0).toFloat()
+            de.scaleK = j.optDouble("k", 1.0).toFloat(); de.rot = j.optDouble("rot", 0.0).toFloat()
+            de.feather = j.optDouble("feather", 0.01).toFloat()
+            de.gradEnabled = j.optBoolean("gradOn", false)
+            de.gradAngle = j.optDouble("gradAngle", 90.0).toFloat()
+            de.gradStart = j.optDouble("gradStart", 0.3).toFloat()
+            de.gradEnd = j.optDouble("gradEnd", 0.9).toFloat()
+            de.gradInvert = j.optBoolean("gradInvert", true)
+            de.template = j.optString("template", "").ifEmpty { null }
+            val mb = store.loadDeMask(s.meta.id)
+            val mw = j.optInt("mw", 0); val mh = j.optInt("mh", 0)
+            if (mb != null && mw > 0 && mh > 0 && mb.size == mw * mh) {
+                val f = FloatArray(mb.size) { (mb[it].toInt() and 0xFF) / 255f }
+                de.setBrush(if (mw == s.pw && mh == s.ph) f else Resample.mask(f, mw, mh, s.pw, s.ph))
+            }
+            de.overlay = bmp
+        } catch (_: Throwable) {
+        }
+    }
+
     // ------------------------------------------------------------------ render
 
     private fun requestRender() {
@@ -352,7 +489,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val p = params
         rendering = true
         try {
-            val out = ImageProcessor.render(s.previewPx, s.pw, s.ph, p, RenderContext(s.mask, s.faceWidthPx))
+            var out = ImageProcessor.render(s.previewPx, s.pw, s.ph, p, RenderContext(s.mask, s.faceWidthPx))
+            val de = s.de
+            val ov = de.overlay
+            if (ov != null) {
+                val lk = listOf<Any>(System.identityHashCode(ov), de.tx, de.ty, de.scaleK, de.rot)
+                val layer = if (lk == layerKey && layerCache != null) layerCache!! else {
+                    DeCompose.layerPixels(ov, s.pw, s.ph, de.tx, de.ty, de.scaleK, de.rot).also { layerKey = lk; layerCache = it }
+                }
+                val g = de.gradSpec()
+                val mk = listOf<Any?>(de.feather, g, de.version, System.identityHashCode(s))
+                val m = if (mk == maskKey && maskCache != null) maskCache!! else {
+                    BrushMask.combine(de.brushCopy(), s.pw, s.ph, de.feather * max(s.pw, s.ph), g)
+                        .also { maskKey = mk; maskCache = it }
+                }
+                out = DoubleExposureEngine.compose(out, layer, m, s.pw, s.ph, de.settings)
+            }
             val bmp = ImageIO.toBitmap(out, s.pw, s.ph)
             val h = Histogram.compute(out)
             if (session === s) {
@@ -382,10 +534,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (exportUi.running) return
         val p = params
         val maskSrc = s.mask?.let { MaskSource(it, s.pw, s.ph, s.faceWidthPx) }
+        val deSpec = s.de.spec(store.deOverlayFile(s.meta.id))
+        if (deSpec != null && !deSpec.overlayFile.exists()) {
+            exportUi = ExportUi(error = "File Image 2 tidak ditemukan. Pilih ulang Image 2.")
+            return
+        }
         exportUi = ExportUi(running = true, message = "Memulai…")
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                val res = Exporter.export(getApplication(), store, s.meta, p, maskSrc, o) { prog, msg ->
+                val res = Exporter.export(getApplication(), store, s.meta, p, maskSrc, deSpec, o) { prog, msg ->
                     exportUi = ExportUi(running = true, progress = prog, message = msg)
                 }
                 exportUi = ExportUi(result = res, progress = 1f, message = "Tersimpan di Galeri › Pictures/RealShotAI")

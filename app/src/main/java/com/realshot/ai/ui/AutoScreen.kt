@@ -11,8 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -61,12 +59,11 @@ fun AutoScreen(vm: AppViewModel, go: (Screen) -> Unit) {
 
         SectionCard("Intensitas & cakupan") {
             Text("Intensitas: ${(vm.autoStrength * 100).roundToInt()}%", fontSize = 12.sp)
-            Slider(
+            SlimSlider(
                 value = vm.autoStrength,
                 onValueChange = { vm.autoStrength = it },
                 onValueChangeFinished = { if (vm.autoItems.isNotEmpty()) vm.runAuto() },
                 valueRange = 0f..1.2f,
-                colors = SliderDefaults.colors(thumbColor = Amber, activeTrackColor = Amber),
             )
             val pr = vm.autoProfile
             SwitchRow("Eksposur & kontras", pr.exposure > 0f) { vm.autoProfile = pr.copy(exposure = if (it) 1f else 0f) }

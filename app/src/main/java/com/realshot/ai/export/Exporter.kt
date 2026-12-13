@@ -9,6 +9,8 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import com.realshot.ai.data.ExportFormat
+import com.realshot.ai.data.DeCompose
+import com.realshot.ai.data.DeSpec
 import com.realshot.ai.data.ImageIO
 import com.realshot.ai.data.ProjectMeta
 import com.realshot.ai.data.ProjectStore
@@ -60,7 +62,7 @@ object Exporter {
      */
     fun export(
         ctx: Context, store: ProjectStore, meta: ProjectMeta, params: EditParams,
-        maskSrc: MaskSource?, o: ExportOptions, onProgress: (Float, String) -> Unit,
+        maskSrc: MaskSource?, de: DeSpec?, o: ExportOptions, onProgress: (Float, String) -> Unit,
     ): ExportResult {
         val orig = store.originalFile(meta)
         onProgress(0.05f, "Membaca gambar asli")
@@ -79,7 +81,13 @@ object Exporter {
             faceW = maskSrc.faceWidthPx * w / maskSrc.w
         }
         onProgress(0.35f, "Merender ${w}×${h}")
-        val out = ImageProcessor.render(px, w, h, params, RenderContext(mask, faceW))
+        var out = ImageProcessor.render(px, w, h, params, RenderContext(mask, faceW))
+        if (de != null && de.overlayFile.exists()) {
+            onProgress(0.62f, "Menggabungkan layer Double Exposure")
+            val ov = ImageIO.decode(de.overlayFile, max(w, h))
+            out = DeCompose.compose(out, w, h, de, ov)
+            ov.recycle()
+        }
         onProgress(0.75f, "Mengompres ${o.format.label}")
 
         val outBmp = ImageIO.toBitmap(out, w, h)

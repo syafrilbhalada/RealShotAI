@@ -1,0 +1,62 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Unit test
+        run: gradle :app:testDebugUnitTest --stacktrace
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+      - name: Build release APK
+        env:
+          RS_KEYSTORE_B64: ${{ secrets.RS_KEYSTORE_B64 }}
+          RS_KEYSTORE_PASSWORD: ${{ secrets.RS_KEYSTORE_PASSWORD }}
+          RS_KEY_ALIAS: ${{ secrets.RS_KEY_ALIAS }}
+          RS_KEY_PASSWORD: ${{ secrets.RS_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RS_KEYSTORE_B64" ]; then
+            echo "$RS_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export RS_KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          fi
+          gradle :app:assembleRelease --stacktrace
+      - name: Rename artifacts
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/RealShotAI-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/RealShotAI-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RealShotAI-apk
+          path: dist/*.apk
+          if-no-files-found: error
+      - name: Publish GitHub Release (tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          generate_release_notes: true

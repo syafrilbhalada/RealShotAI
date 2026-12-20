@@ -145,7 +145,9 @@ object HairEngine {
                 // kepadatan visual: isi (+) atau buka (-) celah skala sedang
                 dm += -dens * 0.9f * min(0f, b07[i] - b3[i])
                 // ketebalan helai: pindahkan energi antar pita halus <-> sedang
-                dm += -0.6f * thick * fineBand + 0.5f * thick * midBand
+                // sisi negatif (helai lebih tipis) diperkuat 1.6x: helai tampak ramping dan gumpalan sedang mengecil
+                val tk = if (thick < 0f) thick * 1.6f else thick
+                dm += -0.6f * tk * fineBand + 0.5f * tk * midBand
                 // volume: kontras lokal skala besar
                 dm += vol * 0.6f * (b3[i] - b8[i])
                 // kelembutan: tarik ke versi sedikit blur

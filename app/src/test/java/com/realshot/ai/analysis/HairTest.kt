@@ -123,4 +123,20 @@ class HairTest {
             assertTrue(p["hairSoftness"] == (s.values["hairSoftness"] ?: 0f))
         }
     }
+
+    @Test
+    fun thinStyleRefinesStrandsOnlyInsideMask() {
+        val (px, face, _) = scene(true)
+        val m = HairMaskBuilder.build(px, W, H, listOf(face), null)!!.mask
+        val thin = HairStyles.all.first { it.id == "thin" }
+        val out = HairEngine.apply(px, W, H, HairStyles.apply(EditParams(), thin), m, null)
+        assertTrue("gambar harus berubah", !out.contentEquals(px))
+        assertTrue("detail halus naik", hfEnergy(out, m) > hfEnergy(px, m))
+        // piksel di luar mask (latar pojok) tidak berubah
+        assertEquals(px[10 * W + 10], out[10 * W + 10])
+        // helai lebih tipis lebih kuat daripada pengaturan tipis lama (-70 vs setara -70/1.6)
+        val weak = HairEngine.apply(px, W, H, EditParams().with("hairThickness", -70f / 1.6f), m, null)
+        val strong = HairEngine.apply(px, W, H, EditParams().with("hairThickness", -70f), m, null)
+        assertTrue(hfEnergy(strong, m) > hfEnergy(weak, m))
+    }
 }

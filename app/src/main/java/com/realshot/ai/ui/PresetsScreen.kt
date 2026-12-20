@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Card
@@ -149,7 +152,7 @@ private fun UserPresetsSection(vm: AppViewModel) {
         }
         Text("Smart Preset Generator — buat dari analisis gambar ini:", fontSize = 12.sp)
         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            androidx.compose.foundation.lazy.items(Presets.all) { b ->
+            items(Presets.all) { b ->
                 RsChip(selected = false, onClick = { dialog = "gen:${b.id}" }, label = { Text(b.name, fontSize = 12.sp) })
             }
         }

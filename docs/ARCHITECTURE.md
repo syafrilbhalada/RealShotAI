@@ -1,4 +1,4 @@
-# RealShot AI — Arsitektur
+# RealShot — Arsitektur
 
 ## Stack
 - Kotlin 2.0 + Jetpack Compose (Material 3, tema gelap), minSdk 26, targetSdk 35.

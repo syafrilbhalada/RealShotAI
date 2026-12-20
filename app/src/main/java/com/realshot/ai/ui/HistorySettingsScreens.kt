@@ -61,6 +61,7 @@ fun HistoryScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(onClick = { vm.openProject(p); go(Screen.Edit) }) { Text("Buka") }
                         OutlinedButton(onClick = { renaming = p }) { Text("Nama") }
+                        OutlinedButton(onClick = { vm.duplicateProject(p) }) { Text("Duplikat") }
                         TextButton(onClick = { deleting = p }) { Text("Hapus") }
                     }
                 }
@@ -148,7 +149,7 @@ fun SettingsScreen(vm: AppViewModel) {
         SectionCard("Tentang") {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (_: Exception) { "" } }
-            Text("RealShot AI $ver", fontWeight = FontWeight.SemiBold)
+            Text("RealShot $ver", fontWeight = FontWeight.SemiBold)
             Text(
                 "Mesin pemrosesan: pipeline CPU multi-thread non-destruktif (Kotlin).\n" +
                     "Analisis: statistik piksel + ML Kit Face Detection (on-device).\n" +

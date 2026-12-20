@@ -1,4 +1,4 @@
-# RealShot AI
+# RealShot
 
 Aplikasi Android (Kotlin + Compose) untuk mengubah gambar hasil generative AI menjadi tampilan foto kamera smartphone, dengan pemrosesan 100% di perangkat.
 
@@ -31,3 +31,17 @@ Lihat `docs/ARCHITECTURE.md` untuk batasan dan roadmap.
 - Double Exposure dipindah ke dalam menu Edit (tanpa memuat gambar baru sebagai Image 1).
 - Tampilan baru: palet gelap lebih tegas, tab alat bergaris bawah, kontrol perbandingan berbentuk pil, hero di Home.
 - Slider tipis (jalur 2 dp) dengan pengisian dari titik nol untuk nilai +/-.
+
+## Versi 0.0.3 (tahap 1)
+- Nama aplikasi menjadi **RealShot** (package `com.realshot.ai` tidak diubah agar data lama tetap kompatibel).
+- Auto Adjustment Strength: Subtle / Natural (default) / Balanced / Strong.
+- Photo Diagnostic (di layar Auto): laporan per aspek dari metrik gambar + tombol Apply Recommended Settings. Panduan koreksi, bukan klaim keaslian foto.
+- Profil kamera smartphone (Front / Main / Portrait / Night) di tab Kamera editor.
+- Preset pengguna: simpan, ubah nama, hapus, atur intensitas, bagikan/impor sebagai teks, dan Smart Preset Generator dari analisis gambar. Preset menyimpan parameter, bukan gambar.
+- Duplikat proyek.
+
+### Belum dikerjakan (butuh model/library baru atau pekerjaan besar)
+Double Exposure multi-layer, AI Subject Mask, Selective Editing per area (rambut/pakaian/latar), Restore Previous Version, ekspor HEIC, akselerasi GPU, Full-Resolution Preview, verifikasi SynthID resmi (tidak ada API publik).
+
+### Sengaja tidak dibuat
+Metadata kamera palsu pada hasil export. Aplikasi hanya menyalin/menghapus EXIF asli dan tidak memalsukan asal gambar.

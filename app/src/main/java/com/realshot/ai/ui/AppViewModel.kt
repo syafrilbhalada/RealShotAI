@@ -12,6 +12,10 @@ import com.realshot.ai.analysis.AnalysisReport
 import com.realshot.ai.analysis.AppliedItem
 import com.realshot.ai.analysis.AutoParams
 import com.realshot.ai.analysis.AutoProfile
+import com.realshot.ai.analysis.AutoStrength
+import com.realshot.ai.analysis.CameraProfiles
+import com.realshot.ai.data.UserPreset
+import com.realshot.ai.data.UserPresetStore
 import com.realshot.ai.analysis.ImageAnalyzer
 import com.realshot.ai.analysis.Presets
 import com.realshot.ai.data.AppSettings
@@ -77,6 +81,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = ProjectStore(app)
     private val prefs = Prefs(app)
+    private val presetStore = UserPresetStore(app)
+    var userPresets by mutableStateOf(presetStore.list()); private set
 
     var settings by mutableStateOf(prefs.load()); private set
     var projects by mutableStateOf<List<ProjectMeta>>(emptyList()); private set
@@ -94,7 +100,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var analyzing by mutableStateOf(false); private set
     var faceError by mutableStateOf<String?>(null); private set
     var autoItems by mutableStateOf<List<AppliedItem>>(emptyList()); private set
-    var autoStrength by mutableStateOf(1f)
+    var autoStrength by mutableStateOf(AutoStrength.NATURAL.factor)
     var autoProfile by mutableStateOf(AutoProfile())
 
     var undoCount by mutableStateOf(0); private set
@@ -475,6 +481,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             de.overlay = bmp
         } catch (_: Throwable) {
+        }
+    }
+
+    // ------------------------------------------------------------------ preset pengguna & profil kamera
+
+    fun applyCamera(id: String) {
+        val prof = CameraProfiles.byId(id) ?: return
+        applyDiscrete(CameraProfiles.apply(params, prof))
+    }
+
+    /** Simpan parameter edit saat ini sebagai preset (bukan gambar). */
+    fun savePreset(name: String) {
+        presetStore.add(name, params, "manual")
+        userPresets = presetStore.list()
+        message = "Preset tersimpan"
+    }
+
+    /** Smart Preset Generator: hitung preset bawaan dari analisis gambar ini lalu simpan parameternya. */
+    fun generatePreset(builtinId: String, name: String) {
+        val r = report ?: run { message = "Analisis belum selesai"; return }
+        val b = Presets.byId(builtinId) ?: return
+        presetStore.add(name, Presets.apply(b, r, 1f), "generated:$builtinId")
+        userPresets = presetStore.list()
+        message = "Preset dibuat dari analisis gambar ini"
+    }
+
+    fun renamePreset(id: String, name: String) { presetStore.rename(id, name); userPresets = presetStore.list() }
+    fun deletePreset(id: String) { presetStore.delete(id); userPresets = presetStore.list() }
+
+    fun applyUserPreset(p: UserPreset, intensity: Float) {
+        applyDiscrete(p.params.scaled(intensity.coerceIn(0f, 1.2f)))
+        activePresetId = null
+    }
+
+    fun presetShareText(p: UserPreset): String = UserPresetStore.toShareText(p)
+
+    fun importPresetText(text: String): Boolean {
+        val r = UserPresetStore.parseShareText(text)
+        if (r == null) { message = "Teks bukan konfigurasi preset RealShot yang valid"; return false }
+        presetStore.add(r.first, r.second, "imported")
+        userPresets = presetStore.list()
+        message = "Preset diimpor: ${r.first}"
+        return true
+    }
+
+    fun duplicateProject(meta: ProjectMeta) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                store.duplicate(meta)
+                refreshProjects()
+                withContext(Dispatchers.Main) { message = "Proyek diduplikasi" }
+            } catch (e: Throwable) {
+                withContext(Dispatchers.Main) { message = "Gagal menduplikasi: ${e.message}" }
+            }
         }
     }
 

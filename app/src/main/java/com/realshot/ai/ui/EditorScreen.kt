@@ -248,6 +248,15 @@ private fun ToolPanel(vm: AppViewModel, tool: Tool) {
                 }
                 Text(note, fontSize = 11.sp, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
             }
+            if (tool == Tool.Camera) {
+                Text("Profil karakter kamera smartphone (hanya mengatur parameter kamera):", fontSize = 11.sp, color = Muted)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                    items(com.realshot.ai.analysis.CameraProfiles.all) { cp ->
+                        RsChip(selected = false, onClick = { vm.applyCamera(cp.id) }, label = { Text(cp.name.removePrefix("Smartphone "), fontSize = 12.sp) })
+                    }
+                }
+                Text("Meniru karakter visual umum kamera smartphone; tidak berarti foto berasal dari perangkat tertentu.", fontSize = 10.sp, color = Muted)
+            }
             for (def in Params.group(tool.group!!)) {
                 ParamSlider(def, p, vm::live, vm::commit, vm::applyDiscrete)
             }

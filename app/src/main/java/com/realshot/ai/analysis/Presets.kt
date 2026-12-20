@@ -98,3 +98,33 @@ object Presets {
     fun paramsTouched(p: EditParams): List<String> =
         Params.defs.filter { p[it.key] != it.default }.map { it.label }
 }
+
+/** Karakter visual umum kamera smartphone. Tidak mengklaim hasil berasal dari perangkat tertentu. */
+class CameraProfile(val id: String, val name: String, val description: String, val values: Map<String, Float>)
+
+object CameraProfiles {
+    val all = listOf(
+        CameraProfile(
+            "front", "Smartphone Front Camera", "Kontras lembut, noise halus, vignette tipis.",
+            mapOf("sensorNoise" to 22f, "lensContrast" to 4f, "highlightRolloff" to 40f, "chromaticAberration" to 6f, "vignette" to 8f, "sharpness" to 8f),
+        ),
+        CameraProfile(
+            "main", "Smartphone Main Camera", "Seimbang: tajam natural dan roll-off highlight halus.",
+            mapOf("sensorNoise" to 16f, "lensContrast" to 6f, "highlightRolloff" to 35f, "chromaticAberration" to 4f, "vignette" to 6f, "sharpness" to 6f),
+        ),
+        CameraProfile(
+            "portrait", "Smartphone Portrait Camera", "Roll-off lembut, vignette lebih terasa, noise rendah.",
+            mapOf("sensorNoise" to 12f, "lensContrast" to 5f, "highlightRolloff" to 45f, "chromaticAberration" to 3f, "vignette" to 12f, "sharpness" to 4f),
+        ),
+        CameraProfile(
+            "night", "Smartphone Night Photography", "Noise sensor lebih terlihat, shadow terangkat, dynamic range luas.",
+            mapOf("sensorNoise" to 40f, "highlightRolloff" to 50f, "noiseReduction" to 25f, "shadows" to 15f, "dynamicRange" to 20f, "chromaticAberration" to 8f, "vignette" to 8f),
+        ),
+    )
+
+    fun byId(id: String) = all.firstOrNull { it.id == id }
+
+    /** Menimpa hanya parameter kamera yang tercantum; pengaturan lain tetap. */
+    fun apply(base: com.realshot.ai.engine.EditParams, profile: CameraProfile): com.realshot.ai.engine.EditParams =
+        base.withAll(profile.values)
+}

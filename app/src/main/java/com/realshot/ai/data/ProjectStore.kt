@@ -167,6 +167,23 @@ class ProjectStore(private val ctx: Context) {
         return m
     }
 
+    /** Duplikat proyek (gambar asli, parameter, layer Double Exposure) dengan id baru. */
+    fun duplicate(meta: ProjectMeta): ProjectMeta {
+        val id = UUID.randomUUID().toString().take(12)
+        val now = System.currentTimeMillis()
+        val src = dir(meta.id)
+        val dst = dir(id)
+        try {
+            src.copyRecursively(dst, overwrite = false)
+            val m = meta.copy(id = id, name = meta.name + " (salinan)", createdAt = now, updatedAt = now)
+            writeMeta(m)
+            return m
+        } catch (e: Exception) {
+            dst.deleteRecursively()
+            throw e
+        }
+    }
+
     fun delete(id: String) {
         dir(id).deleteRecursively()
     }

@@ -92,6 +92,6 @@ object ProvenanceReader {
 
     val integrityNote =
         "Edit piksel (eksposur, warna, tekstur) membuat tanda tangan Content Credentials asli tidak lagi valid. " +
-            "RealShot AI tidak menghapus atau memalsukan penanda asal; metadata EXIF yang ada disalin ke JPG hasil export bila opsi 'pertahankan metadata' aktif. " +
+            "RealShot tidak menghapus atau memalsukan penanda asal; metadata EXIF yang ada disalin ke JPG hasil export bila opsi 'pertahankan metadata' aktif. " +
             "Hasil export tidak pernah diberi identitas kamera palsu."
 }

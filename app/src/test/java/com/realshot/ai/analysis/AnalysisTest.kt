@@ -99,3 +99,44 @@ class AnalysisTest {
         assertTrue(EditParams().isIdentity())
     }
 }
+
+class DiagnosticTest {
+    private fun rgb(r: Int, g: Int, b: Int) = (255 shl 24) or (r shl 16) or (g shl 8) or b
+
+    @Test
+    fun diagnosticFlagsOverexposedAndWarmAndStaysNeutralOnBalanced() {
+        val bright = IntArray(200 * 200) { rgb(255, 235, 200) }
+        val rb = ImageAnalyzer.analyze(bright, 200, 200, emptyList(), 200).report
+        val items = Diagnostic.items(rb)
+        assertTrue(items.first { it.name == "Exposure" }.level != DiagLevel.GOOD)
+        assertTrue(items.first { it.name == "White balance" }.level != DiagLevel.GOOD)
+
+        val mid = IntArray(200 * 200) { i -> val n = (com.realshot.ai.engine.hash01(i % 200, i / 200, 3) * 30).toInt(); rgb(110 + n, 112 + n, 108 + n) }
+        val rm = ImageAnalyzer.analyze(mid, 200, 200, emptyList(), 200).report
+        val im = Diagnostic.items(rm)
+        assertEquals(DiagLevel.GOOD, im.first { it.name == "Exposure" }.level)
+        assertTrue(Diagnostic.sceneTags(rm).isNotEmpty())
+    }
+
+    @Test
+    fun autoStrengthLevelsAreOrderedAndNaturalIsDefaultLike() {
+        val f = AutoStrength.values().map { it.factor }
+        assertEquals(f.sorted(), f)
+        assertEquals(AutoStrength.NATURAL, AutoStrength.closest(0.8f))
+        val flat = IntArray(100 * 100) { rgb(60, 90, 160) }
+        val r = ImageAnalyzer.analyze(flat, 100, 100, emptyList(), 100).report
+        val sub = AutoParams.generate(r, AutoStrength.SUBTLE.factor).params
+        val strong = AutoParams.generate(r, AutoStrength.STRONG.factor).params
+        assertTrue(Math.abs(sub["exposure"]) <= Math.abs(strong["exposure"]) + 1e-4f)
+    }
+
+    @Test
+    fun cameraProfilesOnlyTouchCameraParams() {
+        val base = EditParams().with("saturation", 12f)
+        for (c in CameraProfiles.all) {
+            val p = CameraProfiles.apply(base, c)
+            assertEquals(12f, p["saturation"], 1e-6f)
+            assertTrue(!p.sameAs(base))
+        }
+    }
+}

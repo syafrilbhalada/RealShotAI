@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
@@ -86,6 +88,9 @@ fun PresetsScreen(vm: AppViewModel, go: (Screen) -> Unit) {
             }
         }
         item(span = { GridItemSpan(2) }) {
+            UserPresetsSection(vm)
+        }
+        item(span = { GridItemSpan(2) }) {
             Button(onClick = { go(Screen.Edit) }, modifier = Modifier.fillMaxWidth()) { Text("Sesuaikan di Editor") }
         }
     }
@@ -111,6 +116,78 @@ private fun PresetCard(
             }
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = if (selected) Amber else androidx.compose.ui.graphics.Color.Unspecified)
             Text(desc, fontSize = 11.sp, color = Muted, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String, onOk: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(initial) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { androidx.compose.material3.OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onOk(name) }) { Text("Simpan") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Batal") } },
+    )
+}
+
+@Composable
+private fun UserPresetsSection(vm: AppViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var dialog by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) } // "save" | "gen:<id>" | "ren:<id>"
+    var intensity by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(1f) }
+    SectionCard("Preset saya") {
+        Text("Preset menyimpan parameter edit, bukan gambar yang sudah dirender, sehingga bisa dipakai pada gambar lain.", fontSize = 11.sp, color = Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { dialog = "save" }) { Text("Simpan pengaturan saat ini") }
+            OutlinedButton(onClick = {
+                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                val t = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                vm.importPresetText(t)
+            }) { Text("Impor dari clipboard") }
+        }
+        Text("Smart Preset Generator — buat dari analisis gambar ini:", fontSize = 12.sp)
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.lazy.items(Presets.all) { b ->
+                RsChip(selected = false, onClick = { dialog = "gen:${b.id}" }, label = { Text(b.name, fontSize = 12.sp) })
+            }
+        }
+        if (vm.userPresets.isNotEmpty()) {
+            Text("Intensitas saat memakai: ${(intensity * 100).roundToInt()}%", fontSize = 12.sp, color = Muted)
+            SlimSlider(value = intensity, onValueChange = { intensity = it }, valueRange = 0f..1.2f)
+        }
+        for (up in vm.userPresets) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(up.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    androidx.compose.material3.TextButton(onClick = { vm.applyUserPreset(up, intensity) }) { Text("Pakai") }
+                    androidx.compose.material3.TextButton(onClick = { dialog = "ren:${up.id}" }) { Text("Nama") }
+                    androidx.compose.material3.TextButton(onClick = {
+                        val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_TEXT, vm.presetShareText(up))
+                        }
+                        ctx.startActivity(android.content.Intent.createChooser(i, "Bagikan preset"))
+                    }) { Text("Bagikan") }
+                    androidx.compose.material3.TextButton(onClick = { vm.deletePreset(up.id) }) { Text("Hapus") }
+                }
+            }
+        }
+    }
+    val d = dialog
+    if (d != null) {
+        val onDismiss = { dialog = null }
+        when {
+            d == "save" -> NameDialog("Nama preset", "Preset saya", { vm.savePreset(it); dialog = null }, onDismiss)
+            d.startsWith("gen:") -> {
+                val id = d.removePrefix("gen:")
+                NameDialog("Nama preset", (Presets.byId(id)?.name ?: "Preset") + " – analisis", { vm.generatePreset(id, it); dialog = null }, onDismiss)
+            }
+            d.startsWith("ren:") -> {
+                val id = d.removePrefix("ren:")
+                NameDialog("Ubah nama", vm.userPresets.firstOrNull { it.id == id }?.name ?: "", { vm.renamePreset(id, it); dialog = null }, onDismiss)
+            }
         }
     }
 }

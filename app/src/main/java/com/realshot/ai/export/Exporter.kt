@@ -150,7 +150,7 @@ object Exporter {
                 val v = a.getAttribute(t) ?: continue
                 b.setAttribute(t, v); n++
             }
-            if (b.getAttribute("Software").isNullOrBlank()) b.setAttribute("Software", "RealShot AI (edited)")
+            if (b.getAttribute("Software").isNullOrBlank()) b.setAttribute("Software", "RealShot (edited)")
             // piksel sudah dirotasi sesuai EXIF asli
             b.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
             b.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, w.toString())

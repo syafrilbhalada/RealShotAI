@@ -1,6 +1,9 @@
 package com.realshot.ai.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,7 +60,46 @@ fun AutoScreen(vm: AppViewModel, go: (Screen) -> Unit) {
             OutlinedButton(onClick = { go(Screen.Edit) }) { Text("Buka di Editor") }
         }
 
+        if (r != null) {
+            SectionCard("Photo Diagnostic") {
+                Text(com.realshot.ai.analysis.Diagnostic.sceneTags(r).joinToString(" · "), fontSize = 12.sp, color = Amber)
+                val items = remember(r) { com.realshot.ai.analysis.Diagnostic.items(r) }
+                Text(com.realshot.ai.analysis.Diagnostic.summary(items), fontSize = 12.sp, color = Muted)
+                for (it in items) {
+                    val c = when (it.level) {
+                        com.realshot.ai.analysis.DiagLevel.GOOD -> Color(0xFF7FD6A0)
+                        com.realshot.ai.analysis.DiagLevel.NOTE -> Amber
+                        com.realshot.ai.analysis.DiagLevel.FIX -> Color(0xFFFF8A80)
+                    }
+                    Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(it.name, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(it.level.label, fontSize = 11.sp, color = c)
+                        }
+                        Text(it.finding, fontSize = 12.sp, color = Muted)
+                        if (it.level != com.realshot.ai.analysis.DiagLevel.GOOD) Text("→ ${it.advice}", fontSize = 11.sp, color = Muted)
+                    }
+                }
+                Text(
+                    "Indikator ini panduan koreksi visual dari metrik gambar. Bukan penilaian objektif apakah foto asli atau buatan AI.",
+                    fontSize = 11.sp, color = Muted,
+                )
+                Button(onClick = { vm.runAuto() }, enabled = !vm.analyzing) { Text("Apply Recommended Settings") }
+            }
+        }
+
         SectionCard("Intensitas & cakupan") {
+            Text("Auto Adjustment Strength", fontSize = 12.sp, color = Muted)
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(com.realshot.ai.analysis.AutoStrength.values().toList()) { st ->
+                    RsChip(
+                        selected = com.realshot.ai.analysis.AutoStrength.closest(vm.autoStrength) == st && kotlin.math.abs(vm.autoStrength - st.factor) < 0.02f,
+                        onClick = { vm.autoStrength = st.factor; if (vm.autoItems.isNotEmpty()) vm.runAuto() },
+                        label = { Text(st.label, fontSize = 12.sp) },
+                    )
+                }
+            }
+            Text("Natural direkomendasikan: koreksi secukupnya tanpa efek berlebihan.", fontSize = 11.sp, color = Muted)
             Text("Intensitas: ${(vm.autoStrength * 100).roundToInt()}%", fontSize = 12.sp)
             SlimSlider(
                 value = vm.autoStrength,

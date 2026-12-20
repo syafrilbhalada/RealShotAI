@@ -78,7 +78,7 @@ fun HomeScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                 .padding(20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("REALSHOT AI", fontSize = 11.sp, letterSpacing = 3.sp, color = Amber, fontWeight = FontWeight.SemiBold)
+                Text("REALSHOT", fontSize = 11.sp, letterSpacing = 3.sp, color = Amber, fontWeight = FontWeight.SemiBold)
                 Text("Gambar AI jadi tampak seperti foto kamera", fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
                 Text(
                     "Analisis nyata pada gambar, penyesuaian otomatis, dan semuanya diproses di perangkat Anda.",

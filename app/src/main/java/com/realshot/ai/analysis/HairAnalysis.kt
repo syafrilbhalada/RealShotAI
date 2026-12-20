@@ -281,7 +281,7 @@ object HairQuality {
         else HairCheckItem("Apakah rambut terlalu halus seperti plastik?", DiagLevel.GOOD, "Tidak.", emptyMap())
         l += if (out.shine > 0.08f) HairCheckItem("Apakah ada pantulan terlalu mengkilap?", DiagLevel.FIX, "Ya: ${pct(out.shine)} piksel rambut sangat terang dan kurang berwarna.", mapOf("hairHighlight" to -20f))
         else HairCheckItem("Apakah ada pantulan terlalu mengkilap?", DiagLevel.GOOD, "Tidak.", emptyMap())
-        l += if (out.blackCrush > 0.25f) HairCheckItem("Apakah area gelap kehilangan detail?", DiagLevel.FIX, "Ya: ${pct(out.blackCrush)} piksel hampir hitam.", mapOf("hairBlack" to 18f, "hairToneRecovery" to 25f))
+        l += if (out.blackCrush > 0.45f) HairCheckItem("Apakah area gelap kehilangan detail?", DiagLevel.FIX, "Ya: ${pct(out.blackCrush)} piksel hampir hitam.", mapOf("hairBlack" to 18f, "hairToneRecovery" to 25f))
         else HairCheckItem("Apakah area gelap kehilangan detail?", DiagLevel.GOOD, "Tidak.", emptyMap())
         l += if (out.hairlineHardness > 0.09f) HairCheckItem("Apakah hairline terlihat artifisial?", DiagLevel.NOTE, "Batas rambut-kulit sangat tajam.", mapOf("hairHairline" to 25f))
         else HairCheckItem("Apakah hairline terlihat artifisial?", DiagLevel.GOOD, "Transisi cukup halus.", emptyMap())

@@ -115,7 +115,7 @@ object AutoParams {
                 set("hairTexture", 8f + 14f * k, "tekstur serat rambut kurang", profile.hair)
             }
             if (hair.shine > 0.06f) set("hairHighlight", -(15f + min(30f, hair.shine * 250f)), "pantulan rambut berlebihan (${pct(hair.shine)} piksel)", profile.hair)
-            if (hair.blackCrush > 0.25f) {
+            if (hair.blackCrush > 0.45f) {
                 set("hairBlack", min(35f, 10f + hair.blackCrush * 40f), "rambut hitam tanpa detail (${pct(hair.blackCrush)})", profile.hair)
                 set("hairToneRecovery", 25f, "warna rambut gelap kehilangan rona", profile.hair)
             }

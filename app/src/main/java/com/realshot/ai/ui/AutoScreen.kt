@@ -85,7 +85,7 @@ fun AutoScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                     Column {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Rambut", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            val bad = hr.clumpiness > 0.6f || hr.shine > 0.08f || hr.blackCrush > 0.25f
+                            val bad = hr.clumpiness > 0.6f || hr.shine > 0.08f || hr.blackCrush > 0.45f
                             Text(if (bad) "Perlu perbaikan" else "Baik", fontSize = 11.sp, color = if (bad) Color(0xFFFF8A80) else Color(0xFF7FD6A0))
                         }
                         Text(

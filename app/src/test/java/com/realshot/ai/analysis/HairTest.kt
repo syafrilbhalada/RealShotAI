@@ -23,7 +23,7 @@ class HairTest {
             val dx = (x - cx) / (rx * 1.55f); val dy = (y - (cy - ry * 0.35f)) / (ry * 1.35f)
             if (dx * dx + dy * dy <= 1f) {
                 val s = if (strands) (if ((x / 2 + (hash01(x / 5, y / 7, 3) * 3).toInt()) % 3 == 0) 22 else -8) else 0
-                val n = ((hash01(x, y, 9) - 0.5f) * 6).toInt()
+                val n = if (strands) ((hash01(x, y, 9) - 0.5f) * 6).toInt() else 0
                 px[y * W + x] = rgb(70 + s + n, 48 + s + n, 34 + s + n)
             }
         }

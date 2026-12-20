@@ -626,8 +626,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun regionMask(s: Session, key: String): FloatArray? =
         if (key == "hair") hairMaskFor(s) else s.regions?.masks?.get(key)
 
-    fun setSelRegion(k: String) { selRegion = k; if (selShow) requestRender() }
-    fun setSelShow(b: Boolean) { if (selShow != b) { selShow = b; requestRender() } }
+    fun chooseRegion(k: String) { selRegion = k; if (selShow) requestRender() }
+    fun showRegionMask(b: Boolean) { if (selShow != b) { selShow = b; requestRender() } }
 
     fun resetRegion(k: String) {
         val reset = com.realshot.ai.engine.Params.group(com.realshot.ai.engine.Groups.selective(k)).associate { it.key to it.default }

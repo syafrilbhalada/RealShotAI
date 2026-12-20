@@ -20,7 +20,7 @@ import com.realshot.ai.engine.SelectiveEngine
 @Composable
 fun SelectivePanel(vm: AppViewModel) {
     val s = vm.session ?: return
-    DisposableEffect(Unit) { onDispose { vm.setSelShow(false) } }
+    DisposableEffect(Unit) { onDispose { vm.showRegionMask(false) } }
     val sel = vm.selRegion
     val available = vm.regionMask(s, sel) != null
     val note = if (sel == "hair") {
@@ -31,7 +31,7 @@ fun SelectivePanel(vm: AppViewModel) {
         items(SELECTIVE_REGIONS) { k ->
             val on = SelectiveEngine.regionActive(vm.params, k)
             RsChip(
-                selected = sel == k, onClick = { vm.setSelRegion(k) },
+                selected = sel == k, onClick = { vm.chooseRegion(k) },
                 label = { Text(SELECTIVE_LABELS[k] + if (on) " •" else "", fontSize = 12.sp) },
             )
         }
@@ -46,7 +46,7 @@ fun SelectivePanel(vm: AppViewModel) {
     } else {
         if (note != null) Text(note, fontSize = 10.sp, color = Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RsChip(selected = vm.selShow, onClick = { vm.setSelShow(!vm.selShow) }, label = { Text("Tampilkan mask", fontSize = 12.sp) })
+            RsChip(selected = vm.selShow, onClick = { vm.showRegionMask(!vm.selShow) }, label = { Text("Tampilkan mask", fontSize = 12.sp) })
             OutlinedButton(onClick = { vm.resetRegion(sel) }) { Text("Reset area", fontSize = 12.sp) }
         }
         for (def in Params.group(Groups.selective(sel))) {

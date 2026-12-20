@@ -80,6 +80,21 @@ fun AutoScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                         if (it.level != com.realshot.ai.analysis.DiagLevel.GOOD) Text("→ ${it.advice}", fontSize = 11.sp, color = Muted)
                     }
                 }
+                val hr = vm.hairSourceReport
+                if (hr != null) {
+                    Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Rambut", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            val bad = hr.clumpiness > 0.6f || hr.shine > 0.08f || hr.blackCrush > 0.25f
+                            Text(if (bad) "Perlu perbaikan" else "Baik", fontSize = 11.sp, color = if (bad) Color(0xFFFF8A80) else Color(0xFF7FD6A0))
+                        }
+                        Text(
+                            "helai ${if (hr.clumpiness > 0.6f) "menggumpal" else "cukup terpisah"} · pantulan ${(hr.shine * 100).toInt()}% · gelap tanpa detail ${(hr.blackCrush * 100).toInt()}% · arah ${com.realshot.ai.analysis.HairMetrics.directionLabel(hr)}",
+                            fontSize = 12.sp, color = Muted,
+                        )
+                        if (hr.confidence < 0.5f) Text("Mask rambut kurang pasti; Auto Hair tidak diterapkan sampai Anda merapikan mask di tab Rambut.", fontSize = 11.sp, color = Muted)
+                    }
+                }
                 Text(
                     "Indikator ini panduan koreksi visual dari metrik gambar. Bukan penilaian objektif apakah foto asli atau buatan AI.",
                     fontSize = 11.sp, color = Muted,
@@ -114,6 +129,7 @@ fun AutoScreen(vm: AppViewModel, go: (Screen) -> Unit) {
             SwitchRow("Detail & noise", pr.detail > 0f) { vm.autoProfile = pr.copy(detail = if (it) 1f else 0f) }
             SwitchRow("Skin Realism", pr.skin > 0f) { vm.autoProfile = pr.copy(skin = if (it) 1f else 0f) }
             SwitchRow("Karakter kamera (noise, vignette, roll-off)", pr.camera > 0f) { vm.autoProfile = pr.copy(camera = if (it) 1f else 0f) }
+            SwitchRow("Hair Realism (bila rambut terdeteksi)", pr.hair > 0f) { vm.autoProfile = pr.copy(hair = if (it) 1f else 0f) }
             Text("Ubah pilihan lalu tekan \"Terapkan ulang\".", fontSize = 11.sp, color = Muted)
         }
 

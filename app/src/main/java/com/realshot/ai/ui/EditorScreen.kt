@@ -53,6 +53,7 @@ private enum class Tool(val label: String, val group: String?) {
     Camera("Kamera", Groups.CAMERA),
     Effects("Efek", Groups.EFFECTS),
     Double("Double Exposure", null),
+    Hair("Rambut", null),
     Hsl("HSL", null),
     Curve("Curve", null),
     Balance("Color Balance", Groups.BALANCE),
@@ -74,10 +75,18 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
     var confirmReset by remember { mutableStateOf(false) }
     val tool = Tool.values().firstOrNull { it.name == vm.editorTool } ?: Tool.Light
     val de = s.de
-    val deActive = tool == Tool.Double && de.overlay != null
+    val hs = s.hair
+    val hairBrush = tool == Tool.Hair && hs.tool != HairTool.Off
+    val deActive = (tool == Tool.Double && de.overlay != null) || hairBrush
     val mode = if (deActive) CompareMode.After else CompareMode.valueOf(modeName)
 
-    val gesture = if (deActive) CanvasGesture(
+    val gesture = if (hairBrush) CanvasGesture(
+        paint = true,
+        onTransform = { _, _, _ -> },
+        onStrokeStart = { hs.beginStroke() },
+        onStroke = { x0, y0, x1, y1 -> hs.stroke(x0, y0, x1, y1) },
+        onStrokeEnd = { vm.persistHair() },
+    ) else if (deActive) CanvasGesture(
         paint = de.tool != DeTool.Move,
         onTransform = { pan, zoom, rot ->
             de.tx = (de.tx + pan.x).coerceIn(-1.5f, 1.5f)
@@ -139,7 +148,14 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
             CompareView(s.previewBmp, vm.rendered, mode, Modifier.fillMaxSize(), canvasGesture = gesture)
             if (vm.rendering) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).height(2.dp), color = Amber, trackColor = Color.Transparent)
-            if (deActive) {
+            if (hairBrush) {
+                Text(
+                    if (hs.tool == HairTool.Paint) "Lukis area rambut" else "Hapus dari area rambut",
+                    fontSize = 11.sp, color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            } else if (deActive) {
                 Text(
                     if (de.tool == DeTool.Move) "Seret / cubit untuk memposisikan Image 2" else if (de.tool == DeTool.Erase) "Mode Erase" else "Mode Restore",
                     fontSize = 11.sp, color = Color.White,
@@ -185,6 +201,7 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
         }
     }
 
+    HairCheckDialog(vm)
     if (showExport) ExportDialog(vm) { showExport = false }
     if (showInfo) ProvenanceDialog(vm) { showInfo = false }
     if (showFull) {
@@ -231,6 +248,7 @@ private fun ToolPanel(vm: AppViewModel, tool: Tool) {
     when (tool) {
         Tool.Histogram -> HistogramView(vm.histogram, Modifier.fillMaxWidth())
         Tool.Double -> DoubleExposurePanel(vm)
+        Tool.Hair -> HairPanel(vm)
         Tool.Curve -> CurveEditor(
             params = p,
             onLive = { ch, pts -> vm.setCurve(ch, pts) },

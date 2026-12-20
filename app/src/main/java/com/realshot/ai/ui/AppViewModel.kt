@@ -12,6 +12,13 @@ import com.realshot.ai.analysis.AnalysisReport
 import com.realshot.ai.analysis.AppliedItem
 import com.realshot.ai.analysis.AutoParams
 import com.realshot.ai.analysis.AutoProfile
+import com.realshot.ai.analysis.HairCheckItem
+import com.realshot.ai.analysis.HairMaskBuilder
+import com.realshot.ai.analysis.HairMetrics
+import com.realshot.ai.analysis.HairQuality
+import com.realshot.ai.analysis.HairReport
+import com.realshot.ai.analysis.HairStyles
+import com.realshot.ai.engine.HairEngine
 import com.realshot.ai.analysis.AutoStrength
 import com.realshot.ai.analysis.CameraProfiles
 import com.realshot.ai.data.UserPreset
@@ -67,6 +74,12 @@ class Session(
 
     /** Layer Double Exposure untuk foto yang sedang diedit (Image 1 = hasil edit saat ini). */
     val de = DeState(pw, ph)
+
+    /** Hair Realism Engine: mask otomatis (heuristik) + koreksi manual. */
+    val hair = HairState(pw, ph)
+    @Volatile var hairAuto: com.realshot.ai.analysis.HairMaskResult? = null
+    @Volatile var hairFinal: FloatArray? = null
+    @Volatile var hairFinalKey: Any? = null
 }
 
 class ExportUi(
@@ -122,8 +135,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tab alat di editor ("Light", "Double", …). Dipakai agar menu lain bisa membuka tab tertentu. */
     var editorTool by mutableStateOf("Light")
+    var hairSourceReport by mutableStateOf<HairReport?>(null); private set
+    var hairCheck by mutableStateOf<List<HairCheckItem>?>(null)
+    private var hairPersistJob: Job? = null
     private var deJob: Job? = null
     private var dePersistJob: Job? = null
+    private var hairWatch: Job? = null
     private var layerKey: List<Any>? = null
     private var layerCache: IntArray? = null
     private var maskKey: List<Any?>? = null
@@ -186,7 +203,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 Session(meta, bmp, ImageIO.pixels(bmp), bmp.width, bmp.height)
             }
             val saved = withContext(Dispatchers.IO) { store.loadParams(meta.id) }
-            withContext(Dispatchers.IO) { loadDe(s) }
+            withContext(Dispatchers.IO) { loadDe(s); loadHair(s) }
+            hairSourceReport = null
             session = s
             params = saved
             startDeWatch(s)
@@ -210,15 +228,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.Default) {
                 val det = FaceDetect.detect(s.previewBmp)
                 val r = ImageAnalyzer.analyze(s.previewPx, s.pw, s.ph, det.faces, maxOf(s.meta.width, s.meta.height))
-                Triple(r, det.error, det.faces.size)
+                val hm = try { HairMaskBuilder.build(s.previewPx, s.pw, s.ph, det.faces, if (r.skin.coverage > 0.005f) r.skin.mask else null) } catch (_: Throwable) { null }
+                Triple(r, det.error, hm)
             }
             if (session !== s) return
-            val (res, err, _) = result
+            val (res, err, hm) = result
+            s.hairAuto = hm
             s.mask = if (res.skin.coverage > 0.005f) res.skin.mask else null
             s.faceWidthPx = res.skin.faceWidthFrac * s.pw
             report = res.report
             faceError = err
             requestRender()
+            refreshHairReport(s)
             buildPresetThumbs(s)
             val after = pendingAfterLoad
             pendingAfterLoad = null
@@ -250,7 +271,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeProject() {
-        deJob?.cancel(); dePersistJob?.cancel()
+        deJob?.cancel(); dePersistJob?.cancel(); hairWatch?.cancel(); hairPersistJob?.cancel()
+        hairSourceReport = null; hairCheck = null
         session = null; rendered = null; report = null; histogram = null
         params = EditParams(); undo.clear(); redo.clear(); syncUndo()
         autoItems = emptyList(); presetThumbs = emptyMap(); activePresetId = null
@@ -358,7 +380,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Jalankan Auto Realism Engine memakai hasil analisis gambar ini. */
     fun runAuto() {
         val r = report ?: run { message = "Analisis belum selesai"; return }
-        val res = AutoParams.generate(r, autoStrength, autoProfile)
+        val res = AutoParams.generate(r, autoStrength, autoProfile, hairSourceReport)
         autoItems = res.items
         applyDiscrete(res.params)
         activePresetId = null
@@ -412,6 +434,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startDeWatch(s: Session) {
         deJob?.cancel()
+        hairWatch?.cancel()
+        hairWatch = viewModelScope.launch {
+            snapshotFlow { s.hair.version to s.hair.showMask }.collect { requestRender() }
+        }
         deJob = viewModelScope.launch {
             snapshotFlow { s.de.key() }.collect {
                 requestRender()
@@ -538,6 +564,76 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------------ Hair Realism Engine
+
+    /** Mask rambut aktif (otomatis + koreksi manual) pada resolusi preview; di-cache per versi. */
+    private fun hairMaskFor(s: Session): FloatArray? {
+        val key = listOf<Any?>(s.hair.version, System.identityHashCode(s.hairAuto))
+        if (key == s.hairFinalKey) return s.hairFinal
+        val m = s.hair.finalMask(s.hairAuto?.mask)
+        s.hairFinal = m; s.hairFinalKey = key
+        return m
+    }
+
+    private fun refreshHairReport(s: Session) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val m = hairMaskFor(s)
+            val r = if (m != null) HairMetrics.measure(s.previewPx, s.pw, s.ph, m, s.mask, s.hairAuto?.confidence ?: 1f) else null
+            if (session === s) hairSourceReport = r
+        }
+    }
+
+    fun persistHair() {
+        val s = session ?: return
+        refreshHairReport(s)
+        if (!settings.autoSaveHistory) return
+        hairPersistJob?.cancel()
+        hairPersistJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(700)
+            try { store.saveHair(s.meta.id, s.pw, s.ph, s.hair.toBytes()) } catch (_: Exception) {}
+        }
+    }
+
+    private fun loadHair(s: Session) {
+        val t = store.loadHair(s.meta.id) ?: return
+        try {
+            val (w, h, b) = t
+            if (b.size != 2 * w * h) return
+            val a = FloatArray(w * h) { (b[it].toInt() and 0xFF) / 255f }
+            val k = FloatArray(w * h) { (b[w * h + it].toInt() and 0xFF) / 255f }
+            if (w == s.pw && h == s.ph) s.hair.load(a, k)
+            else s.hair.load(Resample.mask(a, w, h, s.pw, s.ph), Resample.mask(k, w, h, s.pw, s.ph))
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun applyHairStyle(id: String) {
+        val st = HairStyles.all.firstOrNull { it.id == id } ?: return
+        applyDiscrete(HairStyles.apply(params, st))
+    }
+
+    fun runHairCheck() {
+        val s = session ?: return
+        val bmp = rendered ?: return
+        viewModelScope.launch(Dispatchers.Default) {
+            val m = hairMaskFor(s)
+            if (m == null) { message = "Tidak ada mask rambut untuk diperiksa"; return@launch }
+            val px = ImageIO.pixels(bmp)
+            val hr = HairMetrics.measure(px, bmp.width, bmp.height, m, s.mask, s.hairAuto?.confidence ?: 1f)
+            if (hr == null) { message = "Area rambut terlalu kecil untuk diperiksa"; return@launch }
+            hairCheck = HairQuality.check(hr, report?.lightBalanceLR)
+        }
+    }
+
+    /** Terapkan koreksi selektif dari Hair Realism Check (menambah ke nilai saat ini). */
+    fun applyHairFixes() {
+        val items = hairCheck ?: return
+        val delta = HashMap<String, Float>()
+        for (i in items) if (i.level != com.realshot.ai.analysis.DiagLevel.GOOD) for ((k, v) in i.fix) delta[k] = (delta[k] ?: 0f) + v
+        if (delta.isNotEmpty()) applyDiscrete(params.withAll(delta.mapValues { (k, v) -> params[k] + v }))
+        hairCheck = null
+    }
+
     // ------------------------------------------------------------------ render
 
     private fun requestRender() {
@@ -550,6 +646,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         rendering = true
         try {
             var out = ImageProcessor.render(s.previewPx, s.pw, s.ph, p, RenderContext(s.mask, s.faceWidthPx))
+            if (HairEngine.isActive(p)) {
+                val hm = hairMaskFor(s)
+                if (hm != null) out = HairEngine.apply(out, s.pw, s.ph, p, hm, s.mask)
+            }
             val de = s.de
             val ov = de.overlay
             if (ov != null) {
@@ -565,8 +665,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 out = DoubleExposureEngine.compose(out, layer, m, s.pw, s.ph, de.settings)
             }
-            val bmp = ImageIO.toBitmap(out, s.pw, s.ph)
             val h = Histogram.compute(out)
+            if (s.hair.showMask) {
+                val hm = hairMaskFor(s)
+                if (hm != null) {
+                    out = out.copyOf()
+                    for (i in out.indices) {
+                        val a = hm[i] * 0.55f
+                        if (a < 0.01f) continue
+                        val c = out[i]
+                        val r = (((c shr 16) and 255) * (1f - a) + 255f * a).toInt()
+                        val g = (((c shr 8) and 255) * (1f - a) + 60f * a).toInt()
+                        val b = ((c and 255) * (1f - a) + 80f * a).toInt()
+                        out[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                    }
+                }
+            }
+            val bmp = ImageIO.toBitmap(out, s.pw, s.ph)
             if (session === s) {
                 rendered = bmp
                 histogram = h
@@ -594,6 +709,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (exportUi.running) return
         val p = params
         val maskSrc = s.mask?.let { MaskSource(it, s.pw, s.ph, s.faceWidthPx) }
+        val hm = if (HairEngine.isActive(p)) hairMaskFor(s) else null
+        val hairSrc = hm?.let { MaskSource(it, s.pw, s.ph, 0f) }
         val deSpec = s.de.spec(store.deOverlayFile(s.meta.id))
         if (deSpec != null && !deSpec.overlayFile.exists()) {
             exportUi = ExportUi(error = "File Image 2 tidak ditemukan. Pilih ulang Image 2.")
@@ -602,7 +719,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         exportUi = ExportUi(running = true, message = "Memulai…")
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                val res = Exporter.export(getApplication(), store, s.meta, p, maskSrc, deSpec, o) { prog, msg ->
+                val res = Exporter.export(getApplication(), store, s.meta, p, maskSrc, hairSrc, deSpec, o) { prog, msg ->
                     exportUi = ExportUi(running = true, progress = prog, message = msg)
                 }
                 exportUi = ExportUi(result = res, progress = 1f, message = "Tersimpan di Galeri › Pictures/RealShotAI")

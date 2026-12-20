@@ -62,7 +62,7 @@ object Exporter {
      */
     fun export(
         ctx: Context, store: ProjectStore, meta: ProjectMeta, params: EditParams,
-        maskSrc: MaskSource?, de: DeSpec?, o: ExportOptions, onProgress: (Float, String) -> Unit,
+        maskSrc: MaskSource?, hairSrc: MaskSource?, de: DeSpec?, o: ExportOptions, onProgress: (Float, String) -> Unit,
     ): ExportResult {
         val orig = store.originalFile(meta)
         onProgress(0.05f, "Membaca gambar asli")
@@ -82,6 +82,11 @@ object Exporter {
         }
         onProgress(0.35f, "Merender ${w}×${h}")
         var out = ImageProcessor.render(px, w, h, params, RenderContext(mask, faceW))
+        if (hairSrc != null && com.realshot.ai.engine.HairEngine.isActive(params)) {
+            onProgress(0.55f, "Memproses rambut")
+            val hm = Resample.mask(hairSrc.mask, hairSrc.w, hairSrc.h, w, h)
+            out = com.realshot.ai.engine.HairEngine.apply(out, w, h, params, hm, mask)
+        }
         if (de != null && de.overlayFile.exists()) {
             onProgress(0.62f, "Menggabungkan layer Double Exposure")
             val ov = ImageIO.decode(de.overlayFile, max(w, h))

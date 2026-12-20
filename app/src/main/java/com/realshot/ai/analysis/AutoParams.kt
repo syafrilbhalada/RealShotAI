@@ -17,6 +17,7 @@ data class AutoProfile(
     val detail: Float = 1f,
     val skin: Float = 1f,
     val camera: Float = 1f,
+    val hair: Float = 1f,
 )
 
 data class AppliedItem(val key: String, val label: String, val value: Float, val reason: String)
@@ -30,7 +31,7 @@ class AutoResult(val params: EditParams, val items: List<AppliedItem>)
  */
 object AutoParams {
 
-    fun generate(r: AnalysisReport, strength: Float = 1f, profile: AutoProfile = AutoProfile()): AutoResult {
+    fun generate(r: AnalysisReport, strength: Float = 1f, profile: AutoProfile = AutoProfile(), hair: HairReport? = null): AutoResult {
         val v = LinkedHashMap<String, Float>()
         val why = HashMap<String, String>()
         fun set(key: String, value: Float, reason: String, weight: Float) {
@@ -102,6 +103,24 @@ object AutoParams {
             }
             if (r.skinShine > 0.03f) set("skinHighlight", min(85f, 30f + r.skinShine * 400f), "kulit mengkilap ${pct(r.skinShine)}", profile.skin)
             if (r.skinColorDeviation > 0.15f) set("skinColor", 25f + 60f * clamp01(r.skinColorDeviation), "warna kulit di luar rentang natural", profile.skin)
+        }
+
+        // ---- rambut (hanya bila mask rambut cukup meyakinkan; rambut yang sudah natural tidak diubah)
+        if (hair != null && hair.coverage > 0.01f && hair.confidence >= 0.5f) {
+            val c = hair.clumpiness
+            if (c > 0.55f) {
+                val k = (c - 0.55f) / 0.45f
+                set("hairSeparation", 18f + 30f * k, "rambut terlihat menggumpal (energi helai rendah)", profile.hair)
+                set("hairFineDetail", 14f + 22f * k, "detail helai halus kurang", profile.hair)
+                set("hairTexture", 8f + 14f * k, "tekstur serat rambut kurang", profile.hair)
+            }
+            if (hair.shine > 0.06f) set("hairHighlight", -(15f + min(30f, hair.shine * 250f)), "pantulan rambut berlebihan (${pct(hair.shine)} piksel)", profile.hair)
+            if (hair.blackCrush > 0.25f) {
+                set("hairBlack", min(35f, 10f + hair.blackCrush * 40f), "rambut hitam tanpa detail (${pct(hair.blackCrush)})", profile.hair)
+                set("hairToneRecovery", 25f, "warna rambut gelap kehilangan rona", profile.hair)
+            }
+            if (hair.edgeHardness > 0.10f) set("hairEdge", 25f, "tepi rambut/latar keras seperti guntingan", profile.hair)
+            if (hair.hairlineHardness > 0.09f) set("hairHairline", 25f, "hairline terlalu tajam", profile.hair)
         }
 
         var params = EditParams()

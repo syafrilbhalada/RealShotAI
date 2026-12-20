@@ -151,6 +151,24 @@ class ProjectStore(private val ctx: Context) {
         deOverlayFile(id).delete()
     }
 
+    // ---- koreksi manual mask rambut (add + keep, masing-masing w*h byte)
+    fun saveHair(id: String, w: Int, h: Int, bytes: ByteArray) {
+        atomicWrite(File(dir(id), "hair.json"), JSONObject().put("w", w).put("h", h).toString())
+        File(dir(id), "hair_mask.bin").writeBytes(bytes)
+    }
+
+    /** Mengembalikan (w, h, bytes) atau null. */
+    fun loadHair(id: String): Triple<Int, Int, ByteArray>? = try {
+        val j = File(dir(id), "hair.json")
+        val b = File(dir(id), "hair_mask.bin")
+        if (j.exists() && b.exists()) {
+            val o = JSONObject(j.readText())
+            Triple(o.getInt("w"), o.getInt("h"), b.readBytes())
+        } else null
+    } catch (_: Exception) {
+        null
+    }
+
     fun saveThumb(id: String, bmp: Bitmap) {
         try {
             val s = 320f / maxOf(bmp.width, bmp.height)

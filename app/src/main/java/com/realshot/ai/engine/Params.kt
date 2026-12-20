@@ -22,6 +22,7 @@ object Groups {
     const val GRADING = "Grading"
     const val SKIN = "Kulit"
     const val CAMERA = "Kamera"
+    const val HAIR = "Rambut"
 }
 
 val HSL_BANDS = listOf("red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta")
@@ -97,6 +98,26 @@ object Params {
         d("skinDeplastic", "Anti Plastic / Wax", Groups.SKIN, 0f, 100f)
         d("skinColor", "Skin Color Correction", Groups.SKIN, 0f, 100f)
         d("skinHighlight", "Skin Highlight Control", Groups.SKIN, 0f, 100f)
+        // Hair Realism Engine (hanya bekerja di dalam mask rambut)
+        d("hairDensity", "Hair Density", Groups.HAIR)
+        d("hairThickness", "Hair Thickness", Groups.HAIR)
+        d("hairFineDetail", "Fine Hair Detail", Groups.HAIR, 0f, 100f)
+        d("hairSeparation", "Hair Separation", Groups.HAIR, 0f, 100f)
+        d("hairFlyaway", "Flyaway Hair", Groups.HAIR, 0f, 100f)
+        d("hairVolume", "Hair Volume", Groups.HAIR)
+        d("hairTexture", "Hair Texture", Groups.HAIR, 0f, 100f)
+        d("hairSoftness", "Hair Softness", Groups.HAIR, 0f, 100f)
+        d("hairSharpness", "Hair Sharpness", Groups.HAIR, 0f, 100f)
+        d("hairHighlight", "Hair Highlight", Groups.HAIR)
+        d("hairContrast", "Hair Contrast", Groups.HAIR)
+        d("hairExposure", "Hair Exposure", Groups.HAIR)
+        d("hairBlack", "Hair Black Level", Groups.HAIR)
+        d("hairToneRecovery", "Hair Color Recovery", Groups.HAIR, 0f, 100f)
+        d("hairSaturation", "Hair Saturation", Groups.HAIR)
+        d("hairTemperature", "Hair Temperature", Groups.HAIR)
+        d("hairEdge", "Hair Edge Refinement", Groups.HAIR, 0f, 100f)
+        d("hairHairline", "Hairline Realism", Groups.HAIR, 0f, 100f)
+        d("hairFeather", "Hair Mask Feather", Groups.HAIR, 0f, 100f)
     }
 
     private val index: Map<String, Int> = defs.withIndex().associate { it.value.key to it.index }

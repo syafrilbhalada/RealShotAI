@@ -19,6 +19,9 @@ import com.realshot.ai.analysis.HairQuality
 import com.realshot.ai.analysis.HairReport
 import com.realshot.ai.analysis.HairStyles
 import com.realshot.ai.engine.HairEngine
+import com.realshot.ai.engine.SelectiveEngine
+import com.realshot.ai.analysis.RegionBuilder
+import com.realshot.ai.data.PersonSegment
 import com.realshot.ai.analysis.AutoStrength
 import com.realshot.ai.analysis.CameraProfiles
 import com.realshot.ai.data.UserPreset
@@ -80,6 +83,9 @@ class Session(
     @Volatile var hairAuto: com.realshot.ai.analysis.HairMaskResult? = null
     @Volatile var hairFinal: FloatArray? = null
     @Volatile var hairFinalKey: Any? = null
+
+    /** Mask per area untuk Selective Editing (kecuali "hair", yang dinamis). */
+    @Volatile var regions: com.realshot.ai.analysis.RegionSet? = null
 }
 
 class ExportUi(
@@ -138,6 +144,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var hairSourceReport by mutableStateOf<HairReport?>(null); private set
     var hairCheck by mutableStateOf<List<HairCheckItem>?>(null)
     private var hairPersistJob: Job? = null
+
+    var selRegion by mutableStateOf("skin")
+    var selShow by mutableStateOf(false)
     private var deJob: Job? = null
     private var dePersistJob: Job? = null
     private var hairWatch: Job? = null
@@ -229,6 +238,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val det = FaceDetect.detect(s.previewBmp)
                 val r = ImageAnalyzer.analyze(s.previewPx, s.pw, s.ph, det.faces, maxOf(s.meta.width, s.meta.height))
                 val hm = try { HairMaskBuilder.build(s.previewPx, s.pw, s.ph, det.faces, if (r.skin.coverage > 0.005f) r.skin.mask else null) } catch (_: Throwable) { null }
+                try {
+                    val person = PersonSegment.segment(s.previewBmp)
+                    s.regions = RegionBuilder.build(s.pw, s.ph, det.faces, if (r.skin.coverage > 0.005f) r.skin.mask else null, person, hm?.mask)
+                } catch (_: Throwable) {
+                }
                 Triple(r, det.error, hm)
             }
             if (session !== s) return
@@ -607,6 +621,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------------ Selective Editing
+
+    fun regionMask(s: Session, key: String): FloatArray? =
+        if (key == "hair") hairMaskFor(s) else s.regions?.masks?.get(key)
+
+    fun setSelRegion(k: String) { selRegion = k; if (selShow) requestRender() }
+    fun setSelShow(b: Boolean) { if (selShow != b) { selShow = b; requestRender() } }
+
+    fun resetRegion(k: String) {
+        val reset = com.realshot.ai.engine.Params.group(com.realshot.ai.engine.Groups.selective(k)).associate { it.key to it.default }
+        applyDiscrete(params.withAll(reset))
+    }
+
     fun applyHairStyle(id: String) {
         val st = HairStyles.all.firstOrNull { it.id == id } ?: return
         applyDiscrete(HairStyles.apply(params, st))
@@ -650,6 +677,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val hm = hairMaskFor(s)
                 if (hm != null) out = HairEngine.apply(out, s.pw, s.ph, p, hm, s.mask)
             }
+            if (SelectiveEngine.isActive(p)) {
+                val mm = HashMap<String, FloatArray>()
+                for (k in SelectiveEngine.activeRegions(p)) regionMask(s, k)?.let { mm[k] = it }
+                if (mm.isNotEmpty()) out = SelectiveEngine.apply(out, s.pw, s.ph, p, mm)
+            }
             val de = s.de
             val ov = de.overlay
             if (ov != null) {
@@ -666,8 +698,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 out = DoubleExposureEngine.compose(out, layer, m, s.pw, s.ph, de.settings)
             }
             val h = Histogram.compute(out)
-            if (s.hair.showMask) {
-                val hm = hairMaskFor(s)
+            val overlayMask = if (selShow) regionMask(s, selRegion) else if (s.hair.showMask) hairMaskFor(s) else null
+            run {
+                val hm = overlayMask
                 if (hm != null) {
                     out = out.copyOf()
                     for (i in out.indices) {
@@ -711,6 +744,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val maskSrc = s.mask?.let { MaskSource(it, s.pw, s.ph, s.faceWidthPx) }
         val hm = if (HairEngine.isActive(p)) hairMaskFor(s) else null
         val hairSrc = hm?.let { MaskSource(it, s.pw, s.ph, 0f) }
+        val selSrc = HashMap<String, MaskSource>()
+        for (k in SelectiveEngine.activeRegions(p)) regionMask(s, k)?.let { selSrc[k] = MaskSource(it, s.pw, s.ph, 0f) }
         val deSpec = s.de.spec(store.deOverlayFile(s.meta.id))
         if (deSpec != null && !deSpec.overlayFile.exists()) {
             exportUi = ExportUi(error = "File Image 2 tidak ditemukan. Pilih ulang Image 2.")
@@ -719,7 +754,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         exportUi = ExportUi(running = true, message = "Memulai…")
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                val res = Exporter.export(getApplication(), store, s.meta, p, maskSrc, hairSrc, deSpec, o) { prog, msg ->
+                val res = Exporter.export(getApplication(), store, s.meta, p, maskSrc, hairSrc, selSrc, deSpec, o) { prog, msg ->
                     exportUi = ExportUi(running = true, progress = prog, message = msg)
                 }
                 exportUi = ExportUi(result = res, progress = 1f, message = "Tersimpan di Galeri › Pictures/RealShotAI")

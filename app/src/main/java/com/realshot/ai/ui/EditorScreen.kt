@@ -54,6 +54,7 @@ private enum class Tool(val label: String, val group: String?) {
     Effects("Efek", Groups.EFFECTS),
     Double("Double Exposure", null),
     Hair("Rambut", null),
+    Select("Selektif", null),
     Hsl("HSL", null),
     Curve("Curve", null),
     Balance("Color Balance", Groups.BALANCE),
@@ -249,6 +250,7 @@ private fun ToolPanel(vm: AppViewModel, tool: Tool) {
         Tool.Histogram -> HistogramView(vm.histogram, Modifier.fillMaxWidth())
         Tool.Double -> DoubleExposurePanel(vm)
         Tool.Hair -> HairPanel(vm)
+        Tool.Select -> SelectivePanel(vm)
         Tool.Curve -> CurveEditor(
             params = p,
             onLive = { ch, pts -> vm.setCurve(ch, pts) },

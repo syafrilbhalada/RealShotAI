@@ -16,6 +16,9 @@ class FaceRegion(
     val left: Float, val top: Float, val right: Float, val bottom: Float,
     val oval: FloatArray?,
     val exclusions: List<FloatArray>,
+    /** Poligon mata (kiri/kanan) dan bibir luar untuk Selective Editing; kosong bila kontur tidak tersedia. */
+    val eyes: List<FloatArray> = emptyList(),
+    val lips: FloatArray? = null,
 ) {
     val width: Float get() = right - left
     val height: Float get() = bottom - top

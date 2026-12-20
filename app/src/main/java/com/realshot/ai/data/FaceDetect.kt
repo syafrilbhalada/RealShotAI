@@ -63,10 +63,15 @@ object FaceDetect {
         // bibir: kontur luar = UPPER_LIP_TOP + LOWER_LIP_BOTTOM dibalik
         val lips = pts(face, FaceContour.UPPER_LIP_TOP) + pts(face, FaceContour.LOWER_LIP_BOTTOM).reversed()
         if (lips.size >= 3) ex += flat(lips)
+        val eyes = ArrayList<FloatArray>()
+        pts(face, FaceContour.LEFT_EYE).let { if (it.size >= 3) eyes += flat(it) }
+        pts(face, FaceContour.RIGHT_EYE).let { if (it.size >= 3) eyes += flat(it) }
         return FaceRegion(
             b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(),
             if (oval.size >= 6) flat(oval) else null,
             ex,
+            eyes,
+            if (lips.size >= 3) flat(lips) else null,
         )
     }
 }

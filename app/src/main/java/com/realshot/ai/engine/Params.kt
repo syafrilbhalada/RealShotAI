@@ -23,7 +23,14 @@ object Groups {
     const val SKIN = "Kulit"
     const val CAMERA = "Kamera"
     const val HAIR = "Rambut"
+    fun selective(region: String) = "Selektif:$region"
 }
+
+val SELECTIVE_REGIONS = listOf("face", "skin", "hair", "eyes", "lips", "clothes", "background")
+val SELECTIVE_LABELS = mapOf(
+    "face" to "Face", "skin" to "Skin", "hair" to "Hair", "eyes" to "Eyes",
+    "lips" to "Lips", "clothes" to "Clothes", "background" to "Background",
+)
 
 val HSL_BANDS = listOf("red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta")
 val HSL_BAND_LABELS = listOf("Merah", "Oranye", "Kuning", "Hijau", "Aqua", "Biru", "Ungu", "Magenta")
@@ -98,6 +105,17 @@ object Params {
         d("skinDeplastic", "Anti Plastic / Wax", Groups.SKIN, 0f, 100f)
         d("skinColor", "Skin Color Correction", Groups.SKIN, 0f, 100f)
         d("skinHighlight", "Skin Highlight Control", Groups.SKIN, 0f, 100f)
+        // Selective Editing: penyesuaian terpisah per area (hanya di dalam mask area tersebut)
+        for (reg in SELECTIVE_REGIONS) {
+            val g = Groups.selective(reg)
+            d("sel_${reg}_exp", "Exposure", g)
+            d("sel_${reg}_con", "Contrast", g)
+            d("sel_${reg}_hi", "Highlights", g)
+            d("sel_${reg}_sh", "Shadows", g)
+            d("sel_${reg}_sat", "Saturation", g)
+            d("sel_${reg}_tmp", "Temperature", g)
+            d("sel_${reg}_det", "Detail (+ tajam / − lembut)", g)
+        }
         // Hair Realism Engine (hanya bekerja di dalam mask rambut)
         d("hairDensity", "Hair Density", Groups.HAIR)
         d("hairThickness", "Hair Thickness", Groups.HAIR)

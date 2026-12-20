@@ -62,7 +62,7 @@ object Exporter {
      */
     fun export(
         ctx: Context, store: ProjectStore, meta: ProjectMeta, params: EditParams,
-        maskSrc: MaskSource?, hairSrc: MaskSource?, de: DeSpec?, o: ExportOptions, onProgress: (Float, String) -> Unit,
+        maskSrc: MaskSource?, hairSrc: MaskSource?, selSrc: Map<String, MaskSource>, de: DeSpec?, o: ExportOptions, onProgress: (Float, String) -> Unit,
     ): ExportResult {
         val orig = store.originalFile(meta)
         onProgress(0.05f, "Membaca gambar asli")
@@ -86,6 +86,11 @@ object Exporter {
             onProgress(0.55f, "Memproses rambut")
             val hm = Resample.mask(hairSrc.mask, hairSrc.w, hairSrc.h, w, h)
             out = com.realshot.ai.engine.HairEngine.apply(out, w, h, params, hm, mask)
+        }
+        if (selSrc.isNotEmpty() && com.realshot.ai.engine.SelectiveEngine.isActive(params)) {
+            onProgress(0.58f, "Edit selektif per area")
+            val mm = selSrc.mapValues { Resample.mask(it.value.mask, it.value.w, it.value.h, w, h) }
+            out = com.realshot.ai.engine.SelectiveEngine.apply(out, w, h, params, mm)
         }
         if (de != null && de.overlayFile.exists()) {
             onProgress(0.62f, "Menggabungkan layer Double Exposure")

@@ -43,7 +43,7 @@ object HairMaskBuilder {
     private fun luma(p: Int) = (0.2126f * ((p shr 16) and 255) + 0.7152f * ((p shr 8) and 255) + 0.0722f * (p and 255)) / 255f
 
     /** Isi poligon (atau elips cadangan) wajah ke bidang boolean. */
-    private fun faceZone(f: FaceRegion, w: Int, h: Int): BooleanArray {
+    internal fun faceZone(f: FaceRegion, w: Int, h: Int): BooleanArray {
         val z = BooleanArray(w * h)
         val oval = f.oval
         if (oval != null && oval.size >= 6) {

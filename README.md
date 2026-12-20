@@ -45,3 +45,7 @@ Double Exposure multi-layer, AI Subject Mask, Selective Editing per area (rambut
 
 ### Sengaja tidak dibuat
 Metadata kamera palsu pada hasil export. Aplikasi hanya menyalin/menghapus EXIF asli dan tidak memalsukan asal gambar.
+
+## Versi 0.0.3 (lanjutan)
+- **Advanced Hair Realism Engine**: mask rambut heuristik (warna + posisi wajah) dengan kuas/penghapus manual, 19 kontrol, 5 gaya, integrasi Auto Realism, Photo Diagnostic, export, dan Hair Realism Check.
+- **Selective Editing** (tab "Selektif"): Face, Skin, Hair, Eyes, Lips, Clothes, Background, masing-masing 7 penyesuaian. Mask: kontur ML Kit Face, mask kulit, mask rambut, dan ML Kit Selfie Segmentation (on-device) untuk orang/latar. Background dan Clothes hanya tersedia bila ada orang terdeteksi; Clothes = bagian tubuh yang bukan kulit/wajah/rambut.

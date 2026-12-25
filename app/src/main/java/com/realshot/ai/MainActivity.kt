@@ -135,7 +135,8 @@ fun RealShotApp(vm: AppViewModel = viewModel()) {
                 }
                 SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
             }
-            BottomBar(highlighted, go)
+            val immersive = (screen == Screen.Edit || screen == Screen.Double) && vm.session != null
+            if (!immersive) BottomBar(highlighted, go)
         }
         val b = vm.busy
         if (b != null) {

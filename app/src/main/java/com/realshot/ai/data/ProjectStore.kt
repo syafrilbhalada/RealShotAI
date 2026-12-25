@@ -169,6 +169,18 @@ class ProjectStore(private val ctx: Context) {
         null
     }
 
+    fun saveCrop(id: String, spec: com.realshot.ai.engine.CropSpec) {
+        val f = File(dir(id), "crop.json")
+        if (spec.isIdentity) f.delete() else atomicWrite(f, spec.toJson())
+    }
+
+    fun loadCrop(id: String): com.realshot.ai.engine.CropSpec = try {
+        val f = File(dir(id), "crop.json")
+        if (f.exists()) com.realshot.ai.engine.CropSpec.fromJson(f.readText()) else com.realshot.ai.engine.CropSpec()
+    } catch (_: Exception) {
+        com.realshot.ai.engine.CropSpec()
+    }
+
     fun saveThumb(id: String, bmp: Bitmap) {
         try {
             val s = 320f / maxOf(bmp.width, bmp.height)

@@ -62,7 +62,7 @@ object Exporter {
      */
     fun export(
         ctx: Context, store: ProjectStore, meta: ProjectMeta, params: EditParams,
-        maskSrc: MaskSource?, hairSrc: MaskSource?, selSrc: Map<String, MaskSource>, de: DeSpec?, o: ExportOptions, onProgress: (Float, String) -> Unit,
+        maskSrc: MaskSource?, hairSrc: MaskSource?, selSrc: Map<String, MaskSource>, de: DeSpec?, crop: com.realshot.ai.engine.CropSpec, o: ExportOptions, onProgress: (Float, String) -> Unit,
     ): ExportResult {
         val orig = store.originalFile(meta)
         onProgress(0.05f, "Membaca gambar asli")
@@ -98,9 +98,16 @@ object Exporter {
             out = DeCompose.compose(out, w, h, de, ov)
             ov.recycle()
         }
+        var fw = w
+        var fh = h
+        if (!crop.isIdentity) {
+            onProgress(0.7f, "Memotong dan meluruskan")
+            val c = com.realshot.ai.engine.CropOps.apply(out, w, h, crop)
+            out = c.px; fw = c.w; fh = c.h
+        }
         onProgress(0.75f, "Mengompres ${o.format.label}")
 
-        val outBmp = ImageIO.toBitmap(out, w, h)
+        val outBmp = ImageIO.toBitmap(out, fw, fh)
         val tmp = File(ctx.cacheDir, "export_${System.currentTimeMillis()}.${o.format.ext}")
         var note = ""
         try {
@@ -115,7 +122,7 @@ object Exporter {
             outBmp.recycle()
 
             note = if (o.format == ExportFormat.JPG) {
-                if (o.keepMetadata) copyExif(orig, tmp, w, h, o.stripGps) else "Metadata tidak disertakan (sesuai pengaturan)."
+                if (o.keepMetadata) copyExif(orig, tmp, fw, fh, o.stripGps) else "Metadata tidak disertakan (sesuai pengaturan)."
             } else {
                 "Format ${o.format.label} tidak membawa EXIF; gunakan JPG untuk mempertahankan metadata."
             }
@@ -123,7 +130,7 @@ object Exporter {
             onProgress(0.9f, "Menyimpan ke galeri")
             val uri = saveToGallery(ctx, tmp, o.format, meta.name)
             onProgress(1f, "Selesai")
-            return ExportResult(uri, w, h, tmp.length(), note)
+            return ExportResult(uri, fw, fh, tmp.length(), note)
         } finally {
             tmp.delete()
         }

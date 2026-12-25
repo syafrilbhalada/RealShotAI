@@ -47,6 +47,8 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.roundToInt
+import com.realshot.ai.engine.CropOps
+import com.realshot.ai.engine.CropSpec
 import com.realshot.ai.engine.EditParams
 import com.realshot.ai.engine.Histogram
 import com.realshot.ai.engine.HistogramData
@@ -145,6 +147,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var hairCheck by mutableStateOf<List<HairCheckItem>?>(null)
     private var hairPersistJob: Job? = null
 
+    // ---- crop non-destruktif
+    var crop by mutableStateOf(CropSpec()); private set
+    var cropAspect by mutableStateOf<Float?>(null)
+    var shownAfter by mutableStateOf<Bitmap?>(null); private set
+    var shownBefore by mutableStateOf<Bitmap?>(null); private set
+    private var cropPersistJob: Job? = null
+    private var shownBeforeKey: Pair<CropSpec, Int>? = null
+
     var selRegion by mutableStateOf("skin")
     var selShow by mutableStateOf(false)
     private var deJob: Job? = null
@@ -213,6 +223,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             val saved = withContext(Dispatchers.IO) { store.loadParams(meta.id) }
             withContext(Dispatchers.IO) { loadDe(s); loadHair(s) }
+            val savedCrop = withContext(Dispatchers.IO) { store.loadCrop(meta.id) }
+            crop = savedCrop; cropAspect = null; shownAfter = null; shownBefore = null; shownBeforeKey = null
             hairSourceReport = null
             session = s
             params = saved
@@ -288,6 +300,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         deJob?.cancel(); dePersistJob?.cancel(); hairWatch?.cancel(); hairPersistJob?.cancel()
         hairSourceReport = null; hairCheck = null
         session = null; rendered = null; report = null; histogram = null
+        shownAfter = null; shownBefore = null; shownBeforeKey = null; crop = CropSpec(); cropAspect = null; cropPersistJob?.cancel()
         params = EditParams(); undo.clear(); redo.clear(); syncUndo()
         autoItems = emptyList(); presetThumbs = emptyMap(); activePresetId = null
         refreshProjects()
@@ -734,12 +747,68 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (session === s) {
                 rendered = bmp
                 histogram = h
+                computeShown(s, bmp)
             }
         } catch (e: Throwable) {
             message = "Render gagal: ${e.message ?: e.javaClass.simpleName}"
         } finally {
             rendering = false
         }
+    }
+
+    // ------------------------------------------------------------------ crop
+
+    /** 0 = hasil akhir (sudah dicrop), 1 = hanya transformasi (saat mengedit crop), 2 = bingkai asli (kuas/mask memakai koordinat sumber). */
+    private fun viewKind(): Int = when (editorTool) {
+        "Crop" -> 1
+        "Hair", "Select", "Double" -> 2
+        else -> 0
+    }
+
+    private fun computeShown(s: Session, after: Bitmap) {
+        val kind = viewKind()
+        val spec = crop
+        if (kind == 2 || spec.isIdentity || (kind == 1 && !spec.hasTransform)) {
+            shownAfter = after; shownBefore = s.previewBmp; shownBeforeKey = null
+            return
+        }
+        fun conv(b: Bitmap): Bitmap {
+            val px = ImageIO.pixels(b)
+            val r = if (kind == 1) CropOps.transform(px, b.width, b.height, spec) else CropOps.apply(px, b.width, b.height, spec)
+            return if (r.px === px) b else ImageIO.toBitmap(r.px, r.w, r.h)
+        }
+        val a = conv(after)
+        val key = spec to kind
+        if (shownBeforeKey != key || shownBefore == null) {
+            shownBefore = conv(s.previewBmp); shownBeforeKey = key
+        }
+        shownAfter = a
+    }
+
+    /** Hitung ulang tampilan (dipanggil saat tab alat atau crop berubah). */
+    fun refreshShown() {
+        val s = session ?: return
+        val r = rendered ?: return
+        viewModelScope.launch(Dispatchers.Default) { computeShown(s, r) }
+    }
+
+    fun setCrop(spec: CropSpec) {
+        crop = spec
+        refreshShown()
+        cropPersistJob?.cancel()
+        val s = session ?: return
+        cropPersistJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(400)
+            store.saveCrop(s.meta.id, spec)
+        }
+    }
+
+    fun resetCrop() { cropAspect = null; setCrop(CropSpec()) }
+
+    /** Ukuran kanvas (setelah putar/flip, sebelum potong) dalam piksel preview. */
+    fun cropCanvas(): Pair<Int, Int>? {
+        val s = session ?: return null
+        return CropOps.canvasSize(s.pw, s.ph, crop)
     }
 
     // ------------------------------------------------------------------ export & provenance
@@ -770,7 +839,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         exportUi = ExportUi(running = true, message = "Memulai…")
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                val res = Exporter.export(getApplication(), store, s.meta, p, maskSrc, hairSrc, selSrc, deSpec, o) { prog, msg ->
+                val res = Exporter.export(getApplication(), store, s.meta, p, maskSrc, hairSrc, selSrc, deSpec, crop, o) { prog, msg ->
                     exportUi = ExportUi(running = true, progress = prog, message = msg)
                 }
                 exportUi = ExportUi(result = res, progress = 1f, message = "Tersimpan di Galeri › Pictures/RealShotAI")

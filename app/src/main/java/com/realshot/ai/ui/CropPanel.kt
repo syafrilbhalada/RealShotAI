@@ -69,7 +69,7 @@ fun CropPanel(vm: AppViewModel) {
                 if (ratio != null) {
                     val cx = (c.l + c.r) / 2f; val cy = (c.t + c.b) / 2f
                     val box = CropOps.fitAspect(ratio, cv.first, cv.second, cx, cy)
-                    vm.setCrop(c.copy(l = box[0], t = box[1], r = box[2], b = box[3]))
+                    vm.updateCrop(c.copy(l = box[0], t = box[1], r = box[2], b = box[3]))
                 }
             }, label = { Text(a.label, fontSize = 12.sp) })
         }
@@ -78,8 +78,8 @@ fun CropPanel(vm: AppViewModel) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(onClick = { rotate(vm, -1) }) { Text("⟲ 90°", fontSize = 12.sp) }
         OutlinedButton(onClick = { rotate(vm, 1) }) { Text("⟳ 90°", fontSize = 12.sp) }
-        OutlinedButton(onClick = { vm.setCrop(c.copy(flipH = !c.flipH, l = 1f - c.r, r = 1f - c.l)) }) { Text("⇋ Flip", fontSize = 12.sp) }
-        OutlinedButton(onClick = { vm.setCrop(c.copy(flipV = !c.flipV, t = 1f - c.b, b = 1f - c.t)) }) { Text("⇅ Flip", fontSize = 12.sp) }
+        OutlinedButton(onClick = { vm.updateCrop(c.copy(flipH = !c.flipH, l = 1f - c.r, r = 1f - c.l)) }) { Text("⇋ Flip", fontSize = 12.sp) }
+        OutlinedButton(onClick = { vm.updateCrop(c.copy(flipV = !c.flipV, t = 1f - c.b, b = 1f - c.t)) }) { Text("⇅ Flip", fontSize = 12.sp) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(onClick = {
@@ -88,7 +88,7 @@ fun CropPanel(vm: AppViewModel) {
                 val na = 1f / a
                 vm.cropAspect = na
                 val box = CropOps.fitAspect(na, cv.first, cv.second, (c.l + c.r) / 2f, (c.t + c.b) / 2f)
-                vm.setCrop(c.copy(l = box[0], t = box[1], r = box[2], b = box[3]))
+                vm.updateCrop(c.copy(l = box[0], t = box[1], r = box[2], b = box[3]))
             }
         }, enabled = vm.cropAspect != null) { Text("Tukar potret/lanskap", fontSize = 12.sp) }
         OutlinedButton(onClick = { vm.resetCrop() }, enabled = !c.isIdentity) { Text("Reset crop", fontSize = 12.sp) }
@@ -100,7 +100,7 @@ fun CropPanel(vm: AppViewModel) {
             Text("${"%.1f".format(c.straighten)}°", fontSize = 12.sp, color = Muted)
         }
         SlimSlider(
-            value = c.straighten, onValueChange = { vm.setCrop(vm.crop.copy(straighten = (it * 2f).roundToInt() / 2f)) },
+            value = c.straighten, onValueChange = { vm.updateCrop(vm.crop.copy(straighten = (it * 2f).roundToInt() / 2f)) },
             valueRange = -30f..30f, origin = 0f,
         )
     }
@@ -118,7 +118,7 @@ private fun rotate(vm: AppViewModel, dir: Int) {
     val c = vm.crop
     // bingkai berubah: kotak crop kembali ke seluruh gambar
     vm.cropAspect = null
-    vm.setCrop(c.copy(rot90 = ((c.rot90 + dir) % 4 + 4) % 4, l = 0f, t = 0f, r = 1f, b = 1f))
+    vm.updateCrop(c.copy(rot90 = ((c.rot90 + dir) % 4 + 4) % 4, l = 0f, t = 0f, r = 1f, b = 1f))
 }
 
 /**
@@ -168,7 +168,7 @@ fun CropOverlay(vm: AppViewModel, iw: Int, ih: Int, modifier: Modifier = Modifie
                     val cur = spec
                     val ka = aspect?.let { it * ih / iw }   // rasio piksel -> rasio pecahan
                     val r = CropOps.dragRect(floatArrayOf(cur.l, cur.t, cur.r, cur.b), handle, dx, dy, ka)
-                    vm.setCrop(cur.copy(l = r[0], t = r[1], r = r[2], b = r[3]))
+                    vm.updateCrop(cur.copy(l = r[0], t = r[1], r = r[2], b = r[3]))
                 }
             }
         },

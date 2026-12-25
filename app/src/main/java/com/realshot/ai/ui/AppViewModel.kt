@@ -792,7 +792,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.Default) { computeShown(s, r) }
     }
 
-    fun setCrop(spec: CropSpec) {
+    fun updateCrop(spec: CropSpec) {
         crop = spec
         refreshShown()
         cropPersistJob?.cancel()
@@ -803,7 +803,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun resetCrop() { cropAspect = null; setCrop(CropSpec()) }
+    fun resetCrop() { cropAspect = null; updateCrop(CropSpec()) }
 
     /** Ukuran kanvas (setelah putar/flip, sebelum potong) dalam piksel preview. */
     fun cropCanvas(): Pair<Int, Int>? {

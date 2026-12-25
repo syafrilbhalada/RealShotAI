@@ -3,6 +3,11 @@ package com.realshot.ai.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -76,9 +81,13 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
     val gestureOn = canvasGesture != null
     val gesturePaint = canvasGesture?.paint == true
     val afterNow by rememberUpdatedState(afterBmp)
-    if (gestureOn && (scale != 1f || offset != Offset.Zero)) { scale = 1f; offset = Offset.Zero }
+    // mode kuas boleh di-zoom; mode gestur lain (memindah Image 2) memakai gestur cubit untuk dirinya sendiri
+    if (gestureOn && !gesturePaint && (scale != 1f || offset != Offset.Zero)) { scale = 1f; offset = Offset.Zero }
 
-    fun fracOf(p: Offset): Offset {
+    fun fracOf(p0: Offset): Offset {
+        // balikkan transformasi graphicsLayer (skala di tengah, lalu geser)
+        val cx = boxSize.width / 2f; val cy = boxSize.height / 2f
+        val p = Offset(cx + (p0.x - cx - offset.x) / scale, cy + (p0.y - cy - offset.y) / scale)
         val iw = afterNow.width.toFloat(); val ih = afterNow.height.toFloat()
         val k = minOf(boxSize.width / iw, boxSize.height / ih)
         val dw = iw * k; val dh = ih * k
@@ -110,22 +119,52 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
                         offset = if (ns <= 1.001f) Offset.Zero else clampOffset(offset + pan, ns)
                     }
                 } else if (gesturePaint) {
-                    var prev = Offset.Zero
-                    detectDragGestures(
-                        onDragStart = {
-                            prev = fracOf(it)
-                            gestureNow?.onStrokeStart()
-                            gestureNow?.onStroke(prev.x, prev.y, prev.x, prev.y)
-                        },
-                        onDrag = { ch, _ ->
-                            ch.consume()
-                            val p = fracOf(ch.position)
-                            gestureNow?.onStroke(prev.x, prev.y, p.x, p.y)
-                            prev = p
-                        },
-                        onDragEnd = { gestureNow?.onStrokeEnd() },
-                        onDragCancel = { gestureNow?.onStrokeEnd() },
-                    )
+                    // satu jari = melukis; dua jari = zoom / geser (goresan yang sedang berjalan dihentikan)
+                    val slop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var started = false
+                        var multi = false
+                        var prev = fracOf(down.position)
+                        var last = down.position
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val pressed = ev.changes.count { it.pressed }
+                            if (pressed == 0) {
+                                // ketukan singkat tanpa geser = satu titik
+                                if (!started && !multi) {
+                                    gestureNow?.onStrokeStart()
+                                    gestureNow?.onStroke(prev.x, prev.y, prev.x, prev.y)
+                                    gestureNow?.onStrokeEnd()
+                                } else if (started) gestureNow?.onStrokeEnd()
+                                break
+                            }
+                            if (pressed >= 2) {
+                                if (started) { gestureNow?.onStrokeEnd(); started = false }
+                                multi = true
+                                val z = ev.calculateZoom()
+                                val pan = ev.calculatePan()
+                                val ns = (scale * z).coerceIn(1f, 8f)
+                                scale = ns
+                                offset = if (ns <= 1.001f) Offset.Zero else clampOffset(offset + pan, ns)
+                                ev.changes.forEach { it.consume() }
+                            } else if (!multi) {
+                                val ch = ev.changes.first { it.pressed }
+                                if (!started && (ch.position - down.position).getDistance() > slop) {
+                                    started = true
+                                    gestureNow?.onStrokeStart()
+                                    gestureNow?.onStroke(prev.x, prev.y, prev.x, prev.y)
+                                }
+                                if (started) {
+                                    val p = fracOf(ch.position)
+                                    gestureNow?.onStroke(prev.x, prev.y, p.x, p.y)
+                                    prev = p
+                                    ch.consume()
+                                }
+                                last = ch.position
+                            }
+                        }
+                    }
                 } else {
                     detectTransformGestures { _, pan, zoom, rot ->
                         val d = dispSize()
@@ -217,19 +256,24 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
             }
         }
         if (scale > 1.05f) {
-            Tag("${"%.1f".format(scale)}×", Alignment.BottomEnd)
+            Tag(
+                if (gesturePaint) "${"%.1f".format(scale)}× · ketuk untuk reset" else "${"%.1f".format(scale)}×",
+                Alignment.BottomEnd,
+                if (gesturePaint) Modifier.clickable { scale = 1f; offset = Offset.Zero } else Modifier,
+            )
         }
     }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.Tag(text: String, at: Alignment) {
+private fun androidx.compose.foundation.layout.BoxScope.Tag(text: String, at: Alignment, extra: Modifier = Modifier) {
     Text(
         text,
         fontSize = 11.sp,
         color = Color.White,
         modifier = Modifier
             .align(at)
+            .then(extra)
             .padding(8.dp)
             .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp),

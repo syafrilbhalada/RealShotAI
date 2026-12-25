@@ -636,7 +636,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun applyHairStyle(id: String) {
         val st = HairStyles.all.firstOrNull { it.id == id } ?: return
+        val s = session ?: return
         applyDiscrete(HairStyles.apply(params, st))
+        if (st.id == "off") { message = "Pengaturan rambut dikembalikan ke nol"; return }
+        viewModelScope.launch(Dispatchers.Default) {
+            val m = hairMaskFor(s)
+            withContext(Dispatchers.Main) {
+                if (m == null) {
+                    message = "Gaya ${st.name} belum berpengaruh: mask rambut kosong. Pilih Kuas rambut lalu lukis area rambut."
+                } else {
+                    message = "Gaya ${st.name} diterapkan pada area rambut (disorot sebentar)"
+                    // sorot area yang terpengaruh sebentar agar terlihat di mana efeknya bekerja
+                    s.hair.showMask = true
+                    kotlinx.coroutines.delay(1400)
+                    s.hair.showMask = false
+                }
+            }
+        }
     }
 
     fun runHairCheck() {

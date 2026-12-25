@@ -302,13 +302,23 @@ class HairStyle(val id: String, val name: String, val note: String, val values: 
 
 object HairStyles {
     val all = listOf(
-        HairStyle("fine", "Fine Hair", "Lebih halus dan tipis.", mapOf("hairDensity" to -25f, "hairThickness" to -35f, "hairFineDetail" to 25f, "hairSeparation" to 20f, "hairSoftness" to 10f)),
-        HairStyle("thin", "Thin Hair", "Helai tampak lebih tipis dan ramping, volume sedikit berkurang.", mapOf("hairThickness" to -70f, "hairVolume" to -20f, "hairDensity" to -15f, "hairFineDetail" to 30f, "hairSeparation" to 25f, "hairSoftness" to 8f)),
-        HairStyle("natural", "Natural Hair", "Ketebalan dan kepadatan natural.", mapOf("hairFineDetail" to 15f, "hairSeparation" to 15f, "hairTexture" to 10f)),
-        HairStyle("thick", "Thick Hair", "Lebih tebal dan bervolume.", mapOf("hairDensity" to 30f, "hairThickness" to 30f, "hairVolume" to 25f, "hairSeparation" to 8f, "hairTexture" to 10f)),
-        HairStyle("soft", "Soft Hair", "Tampilan lebih lembut.", mapOf("hairSoftness" to 35f, "hairHighlight" to -15f, "hairFineDetail" to 8f)),
-        HairStyle("detailed", "Detailed Hair", "Detail helai lebih terlihat.", mapOf("hairFineDetail" to 45f, "hairTexture" to 30f, "hairSeparation" to 30f, "hairSharpness" to 15f)),
+        HairStyle("off", "Tanpa gaya", "Kembalikan semua pengaturan rambut ke nol.", emptyMap()),
+        HairStyle("fine", "Fine Hair", "Lebih halus dan tipis.", mapOf("hairDensity" to -35f, "hairThickness" to -50f, "hairFineDetail" to 45f, "hairSeparation" to 30f, "hairSoftness" to 12f)),
+        HairStyle("thin", "Thin Hair", "Helai tampak lebih tipis dan ramping, volume sedikit berkurang.", mapOf("hairThickness" to -75f, "hairVolume" to -30f, "hairDensity" to -25f, "hairFineDetail" to 45f, "hairSeparation" to 35f, "hairSoftness" to 10f)),
+        HairStyle("natural", "Natural Hair", "Ketebalan dan kepadatan natural.", mapOf("hairFineDetail" to 30f, "hairSeparation" to 25f, "hairTexture" to 20f)),
+        HairStyle("thick", "Thick Hair", "Lebih tebal dan bervolume.", mapOf("hairDensity" to 45f, "hairThickness" to 45f, "hairVolume" to 40f, "hairSeparation" to 12f, "hairTexture" to 20f)),
+        HairStyle("soft", "Soft Hair", "Tampilan lebih lembut.", mapOf("hairSoftness" to 55f, "hairHighlight" to -25f, "hairFineDetail" to 12f)),
+        HairStyle("detailed", "Detailed Hair", "Detail helai lebih terlihat.", mapOf("hairFineDetail" to 70f, "hairTexture" to 50f, "hairSeparation" to 45f, "hairSharpness" to 25f)),
     )
+
+    /** True bila semua parameter rambut sama dengan nilai gaya (parameter yang tidak disebut = nilai default). */
+    fun matches(p: EditParams, s: HairStyle): Boolean {
+        for (d in Params.group(Groups.HAIR)) {
+            val want = s.values[d.key] ?: d.default
+            if (kotlin.math.abs(p[d.key] - want) > 0.5f) return false
+        }
+        return true
+    }
 
     fun apply(base: EditParams, s: HairStyle): EditParams {
         val reset = Params.group(Groups.HAIR).associate { it.key to it.default }

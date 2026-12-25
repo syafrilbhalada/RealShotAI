@@ -134,7 +134,7 @@ fun HairPanel(vm: AppViewModel) {
     Label("Gaya rambut (hanya parameter rambut)")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(HairStyles.all) { st ->
-            RsChip(selected = false, onClick = { vm.applyHairStyle(st.id) }, label = { Text(st.name, fontSize = 12.sp) })
+            RsChip(selected = st.id != "off" && HairStyles.matches(vm.params, st), onClick = { vm.applyHairStyle(st.id) }, label = { Text(st.name, fontSize = 12.sp) })
         }
     }
     Text("Tidak mengubah panjang, model, atau warna dasar rambut; hanya struktur, detail, dan cahaya.", fontSize = 10.sp, color = Muted)

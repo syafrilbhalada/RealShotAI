@@ -151,7 +151,7 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
             if (vm.rendering) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).height(2.dp), color = Amber, trackColor = Color.Transparent)
             if (hairBrush) {
                 Text(
-                    if (hs.tool == HairTool.Paint) "Lukis area rambut" else "Hapus dari area rambut",
+                    (if (hs.tool == HairTool.Paint) "Lukis area rambut" else "Hapus dari area rambut") + " · cubit dua jari untuk zoom",
                     fontSize = 11.sp, color = Color.White,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp)
                         .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp),

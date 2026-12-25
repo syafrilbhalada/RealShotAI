@@ -23,7 +23,7 @@ object HairEngine {
 
     private fun cored(d: Float): Float {
         val a = abs(d)
-        return d * smoothstep(0.003f, 0.02f, a)
+        return d * smoothstep(0.0012f, 0.009f, a)
     }
 
     /**

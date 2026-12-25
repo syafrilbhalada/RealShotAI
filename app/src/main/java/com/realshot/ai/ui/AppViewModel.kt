@@ -90,6 +90,14 @@ class Session(
     @Volatile var regions: com.realshot.ai.analysis.RegionSet? = null
 }
 
+class VideoExportUi(
+    val running: Boolean = false,
+    val progress: Float = 0f,
+    val message: String = "",
+    val result: com.realshot.ai.export.VideoResult? = null,
+    val error: String? = null,
+)
+
 class ExportUi(
     val running: Boolean = false,
     val progress: Float = 0f,
@@ -849,6 +857,75 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 exportUi = ExportUi(error = "Export gagal: ${e.message ?: e.javaClass.simpleName}")
             }
         }
+    }
+
+    // ------------------------------------------------------------------ video
+
+    var videoUi by mutableStateOf(VideoExportUi()); private set
+    private var videoJob: Job? = null
+    @Volatile private var videoCancel = false
+
+    fun importVideoUri(uri: Uri) {
+        viewModelScope.launch {
+            busy = "Mengimpor video…"
+            try {
+                val meta = withContext(Dispatchers.IO) { store.importVideo(uri) }
+                pendingAfterLoad = null
+                load(meta)
+            } catch (e: Throwable) {
+                busy = null
+                message = "Gagal membuka video: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+    }
+
+    /** Ganti frame acuan (gambar yang dipakai untuk mengedit). Pengaturan edit tetap, koreksi kuas rambut manual dihapus. */
+    fun setVideoFrame(posMs: Long) {
+        val s = session ?: return
+        if (!s.meta.isVideo) return
+        viewModelScope.launch {
+            busy = "Mengambil frame…"
+            try {
+                val p = params
+                val m = withContext(Dispatchers.IO) { store.setVideoFrame(store.saveParams(s.meta, p), posMs) }
+                load(m)
+            } catch (e: Throwable) {
+                busy = null
+                message = "Gagal mengambil frame: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+    }
+
+    fun exportVideo(o: com.realshot.ai.export.VideoOptions) {
+        val s = session ?: return
+        if (!s.meta.isVideo || videoUi.running) return
+        val p = params
+        val c = crop
+        val deSpec = s.de.spec(store.deOverlayFile(s.meta.id))
+        videoCancel = false
+        videoUi = VideoExportUi(running = true, message = "Memulai…")
+        videoJob = viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val res = com.realshot.ai.export.VideoExporter.export(
+                    getApplication(), store, s.meta, p, c, deSpec, o,
+                    onProgress = { prog, msg -> videoUi = VideoExportUi(running = true, progress = prog, message = msg) },
+                    cancelled = { videoCancel },
+                )
+                videoUi = VideoExportUi(result = res, progress = 1f, message = "Tersimpan di Galeri › Movies/RealShotAI")
+            } catch (e: com.realshot.ai.export.VideoCancelled) {
+                videoUi = VideoExportUi(error = "Export dibatalkan.")
+            } catch (e: OutOfMemoryError) {
+                videoUi = VideoExportUi(error = "Memori tidak cukup. Pilih resolusi lebih kecil (mis. 720p).")
+            } catch (e: Throwable) {
+                videoUi = VideoExportUi(error = "Export video gagal: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    fun cancelVideo() { videoCancel = true }
+
+    fun dismissVideoExport() {
+        if (!videoUi.running) videoUi = VideoExportUi()
     }
 
     fun dismissExport() {

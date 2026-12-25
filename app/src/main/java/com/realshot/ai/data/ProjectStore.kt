@@ -17,7 +17,13 @@ data class ProjectMeta(
     val height: Int,
     val ext: String,
     val autoApplied: Boolean,
-)
+    /** Ekstensi file video proyek (null = proyek foto). Gambar acuan tetap disimpan sebagai original.jpg. */
+    val videoExt: String? = null,
+    val durationMs: Long = 0L,
+    val framePosMs: Long = 0L,
+) {
+    val isVideo: Boolean get() = videoExt != null
+}
 
 /**
  * Penyimpanan proyek berbasis file di folder privat aplikasi (filesDir/projects/<id>/):
@@ -31,6 +37,70 @@ class ProjectStore(private val ctx: Context) {
     fun dir(id: String): File = File(root, id)
 
     fun originalFile(meta: ProjectMeta): File = File(dir(meta.id), "original.${meta.ext}")
+
+    fun videoFile(meta: ProjectMeta): File = File(dir(meta.id), "video.${meta.videoExt ?: "mp4"}")
+
+    /** Ambil satu frame (sudah dirotasi sesuai metadata) pada posisi [posMs]. */
+    private fun frameAt(file: File, posMs: Long): Bitmap {
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(file.absolutePath)
+            return r.getFrameAtTime(posMs * 1000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: r.getFrameAtTime(posMs * 1000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: throw java.io.IOException("Frame video tidak dapat dibaca")
+        } finally {
+            try { r.release() } catch (_: Throwable) {}
+        }
+    }
+
+    /** Salin video ke penyimpanan privat dan buat proyek dengan frame pertama sebagai gambar acuan. */
+    fun importVideo(uri: Uri): ProjectMeta {
+        val mime = ctx.contentResolver.getType(uri) ?: ""
+        val vext = when {
+            mime.contains("webm") -> "webm"
+            mime.contains("3gpp") -> "3gp"
+            mime.contains("matroska") -> "mkv"
+            else -> "mp4"
+        }
+        val id = UUID.randomUUID().toString().take(12)
+        val d = dir(id)
+        d.mkdirs()
+        try {
+            val vf = File(d, "video.$vext")
+            ctx.contentResolver.openInputStream(uri)?.use { input -> vf.outputStream().use { input.copyTo(it) } }
+                ?: throw java.io.IOException("Tidak dapat membuka video")
+            val dur = android.media.MediaMetadataRetriever().let { r ->
+                try {
+                    r.setDataSource(vf.absolutePath)
+                    r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                } finally { try { r.release() } catch (_: Throwable) {} }
+            }
+            val bmp = frameAt(vf, 0L)
+            File(d, "original.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            val now = System.currentTimeMillis()
+            val meta = ProjectMeta(
+                id, "Video ${java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(now))}",
+                now, now, bmp.width, bmp.height, "jpg", false, vext, dur, 0L,
+            )
+            writeMeta(meta)
+            return meta
+        } catch (e: Exception) {
+            d.deleteRecursively()
+            throw e
+        }
+    }
+
+    /** Ganti frame acuan. Koreksi mask rambut manual dihapus karena posisinya khusus satu frame. */
+    fun setVideoFrame(meta: ProjectMeta, posMs: Long): ProjectMeta {
+        val vf = videoFile(meta)
+        val bmp = frameAt(vf, posMs)
+        File(dir(meta.id), "original.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        File(dir(meta.id), "hair.json").delete()
+        File(dir(meta.id), "hair_mask.bin").delete()
+        val m = meta.copy(width = bmp.width, height = bmp.height, framePosMs = posMs, updatedAt = System.currentTimeMillis())
+        writeMeta(m)
+        return m
+    }
 
     fun thumbFile(id: String): File = File(dir(id), "thumb.jpg")
 
@@ -52,6 +122,9 @@ class ProjectStore(private val ctx: Context) {
                 height = o.optInt("height"),
                 ext = o.optString("ext", "jpg"),
                 autoApplied = o.optBoolean("autoApplied", false),
+                videoExt = if (o.has("videoExt")) o.optString("videoExt") else null,
+                durationMs = o.optLong("durationMs", 0L),
+                framePosMs = o.optLong("framePosMs", 0L),
             )
         }
     } catch (_: Exception) {
@@ -62,6 +135,7 @@ class ProjectStore(private val ctx: Context) {
         val o = JSONObject()
             .put("name", m.name).put("createdAt", m.createdAt).put("updatedAt", m.updatedAt)
             .put("width", m.width).put("height", m.height).put("ext", m.ext).put("autoApplied", m.autoApplied)
+        if (m.videoExt != null) o.put("videoExt", m.videoExt).put("durationMs", m.durationMs).put("framePosMs", m.framePosMs)
         atomicWrite(File(dir(m.id), "meta.json"), o.toString())
     }
 

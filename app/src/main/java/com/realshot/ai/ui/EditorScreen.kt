@@ -48,6 +48,7 @@ import com.realshot.ai.engine.Groups
 import com.realshot.ai.engine.Params
 
 private enum class Tool(val label: String, val group: String?) {
+    Video("Video", null),
     Crop("Crop", null),
     Light("Cahaya", Groups.LIGHT),
     Color("Warna", Groups.COLOR),
@@ -77,7 +78,7 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
     var showInfo by remember { mutableStateOf(false) }
     var showFull by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
-    val tool = Tool.values().firstOrNull { it.name == vm.editorTool } ?: Tool.Light
+    val tool = Tool.values().firstOrNull { it.name == vm.editorTool && (it != Tool.Video || s.meta.isVideo) } ?: Tool.Light
     val de = s.de
     val hs = s.hair
     val hairBrush = tool == Tool.Hair && hs.tool != HairTool.Off
@@ -140,7 +141,7 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
             TopAction("↷", enabled = vm.redoCount > 0) { vm.redo() }
             TopAction("⟲", enabled = !vm.params.isIdentity()) { confirmReset = true }
             Spacer(Modifier.width(6.dp))
-            GradientPill("Export", onClick = { showExport = true })
+            GradientPill(if (s.meta.isVideo) "Export video" else "Export", onClick = { showExport = true })
         }
 
         // ---- kanvas selebar mungkin; semua kontrol melayang di atas gambar
@@ -214,7 +215,7 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        items(Tool.values().toList()) { t ->
+                        items(Tool.values().filter { it != Tool.Video || s.meta.isVideo }) { t ->
                             val sel = tool == t
                             Column(
                                 Modifier.clickable {
@@ -238,7 +239,7 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
     }
 
     HairCheckDialog(vm)
-    if (showExport) ExportDialog(vm) { showExport = false }
+    if (showExport) { if (s.meta.isVideo) VideoExportDialog(vm) { showExport = false } else ExportDialog(vm) { showExport = false } }
     if (showInfo) ProvenanceDialog(vm) { showInfo = false }
     if (showFull) {
         Dialog(onDismissRequest = { showFull = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -291,6 +292,7 @@ private fun ToolPanel(vm: AppViewModel, tool: Tool) {
     val p = vm.params
     when (tool) {
         Tool.Histogram -> HistogramView(vm.histogram, Modifier.fillMaxWidth())
+        Tool.Video -> VideoPanel(vm)
         Tool.Crop -> CropPanel(vm)
         Tool.Double -> DoubleExposurePanel(vm)
         Tool.Hair -> HairPanel(vm)

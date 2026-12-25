@@ -35,6 +35,15 @@ fun rememberImagePicker(onPicked: (Uri) -> Unit): () -> Unit {
     return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
+/** Photo Picker khusus video. */
+@Composable
+fun rememberVideoPicker(onPicked: (Uri) -> Unit): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onPicked(uri)
+    }
+    return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+}
+
 @Composable
 fun FileThumb(file: File, modifier: Modifier = Modifier, version: Long = 0L) {
     val img by produceState<ImageBitmap?>(null, file.absolutePath, version) {

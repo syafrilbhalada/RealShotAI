@@ -58,6 +58,11 @@ fun HomeScreen(vm: AppViewModel, go: (Screen) -> Unit) {
         go(Screen.Edit)
     }
 
+    val importVideo = rememberVideoPicker { uri ->
+        vm.importVideoUri(uri)
+        go(Screen.Edit)
+    }
+
     val importForDouble = rememberImagePicker { uri ->
         vm.importUri(uri)
         vm.openTool("Double")
@@ -86,6 +91,9 @@ fun HomeScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 GradientPill("Import Image", onClick = importForEdit, modifier = Modifier.fillMaxWidth())
+                androidx.compose.material3.OutlinedButton(onClick = importVideo, modifier = Modifier.fillMaxWidth()) {
+                    Text("Import Video")
+                }
             }
         }
 

@@ -49,3 +49,13 @@ Metadata kamera palsu pada hasil export. Aplikasi hanya menyalin/menghapus EXIF 
 ## Versi 0.0.3 (lanjutan)
 - **Advanced Hair Realism Engine**: mask rambut heuristik (warna + posisi wajah) dengan kuas/penghapus manual, 19 kontrol, 5 gaya, integrasi Auto Realism, Photo Diagnostic, export, dan Hair Realism Check.
 - **Selective Editing** (tab "Selektif"): Face, Skin, Hair, Eyes, Lips, Clothes, Background, masing-masing 7 penyesuaian. Mask: kontur ML Kit Face, mask kulit, mask rambut, dan ML Kit Selfie Segmentation (on-device) untuk orang/latar. Background dan Clothes hanya tersedia bila ada orang terdeteksi; Clothes = bagian tubuh yang bukan kulit/wajah/rambut.
+
+## Versi 0.0.4
+- **Crop non-destruktif** (tab "Crop"): rasio (Bebas, Asli, 1:1, 4:5, 3:4, 2:3, 9:16, 16:9, 3:2, 4:3, 5:4), putar 90°, flip, luruskan (otomatis diperbesar agar tanpa sudut kosong), kotak crop digeser langsung di atas gambar. Disimpan per proyek (`crop.json`) dan ikut diterapkan saat export. Saat tab Rambut/Selektif/Double aktif, gambar ditampilkan tanpa crop supaya koordinat kuas tetap cocok.
+- **Tampilan lebih luas**: kanvas mengisi seluruh area editor; bilah navigasi bawah disembunyikan di editor (menu ☰ di kiri atas membawa ke layar lain). Semua menu edit tampil sebagai popup transparan di atas gambar; ketuk tab yang sedang aktif untuk menutup/membuka popup.
+- **Pengeditan video**: Import Video → proyek video. Seluruh tab edit foto bekerja pada satu *frame acuan* (dapat diganti di tab "Video"). Export memproses setiap frame dengan pipeline yang sama (pengaturan global, kulit, rambut, selektif, Double Exposure, crop) lalu meng-encode ulang ke H.264/MP4; audio disalin tanpa encode ulang.
+  - Pemrosesan CPU di perangkat: klip pendek dan 720p paling nyaman; 1080p ke atas bisa lama.
+  - Mask wajah/rambut/area dihitung ulang tiap 6 frame (bukan tiap frame). Koreksi kuas rambut manual tidak ikut karena khusus frame acuan.
+  - Belum ada: pemotongan durasi (trim), video HDR/10-bit, dan stabilisasi. Belum diuji pada perangkat nyata.
+- **Gaya rambut**: chip gaya kini menandai gaya aktif, menyorot area terpengaruh sebentar, memberi pesan bila mask rambut kosong, efek lebih kuat, dan ada gaya baru "Thin Hair" serta "Tanpa gaya".
+- **Kuas rambut**: cubit dua jari untuk zoom/geser saat kuas aktif (satu jari tetap melukis).

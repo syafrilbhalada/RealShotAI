@@ -59,3 +59,9 @@ Metadata kamera palsu pada hasil export. Aplikasi hanya menyalin/menghapus EXIF 
   - Belum ada: pemotongan durasi (trim), video HDR/10-bit, dan stabilisasi. Belum diuji pada perangkat nyata.
 - **Gaya rambut**: chip gaya kini menandai gaya aktif, menyorot area terpengaruh sebentar, memberi pesan bila mask rambut kosong, efek lebih kuat, dan ada gaya baru "Thin Hair" serta "Tanpa gaya".
 - **Kuas rambut**: cubit dua jari untuk zoom/geser saat kuas aktif (satu jari tetap melukis).
+
+## Versi 0.0.5
+- Satu layar editor: menu Buka, Auto, Preset, Riwayat, dan Atur muncul sebagai lembar dari bawah, bukan halaman terpisah.
+- Konfirmasi sebelum keluar. Tombol kembali lebih dulu menutup lembar/panel; perubahan tertunda ditulis sebelum aplikasi ditutup.
+- Tampilan: ikon garis buatan sendiri untuk menu dan alat, bilah atas ringkas, aksi (undo, redo, reset, bandingkan, layar penuh, asal gambar) di bawah.
+- Tahan gambar untuk melihat versi asli; titik penanda pada alat yang sudah diubah; tombol Reset per alat.

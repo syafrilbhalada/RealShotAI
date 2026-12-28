@@ -76,6 +76,7 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
     var offset by remember { mutableStateOf(Offset.Zero) }
     var frac by remember { mutableFloatStateOf(0.5f) }
     var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }
+    var holding by remember { mutableStateOf(false) }
     val afterBmp = after ?: before
     val gestureNow by rememberUpdatedState(canvasGesture)
     val gestureOn = canvasGesture != null
@@ -173,9 +174,14 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
                 }
             }
             .pointerInput(gestureOn) {
-                if (!gestureOn) detectTapGestures(onDoubleTap = {
-                    if (scale > 1.05f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f
-                })
+                if (!gestureOn) detectTapGestures(
+                    onDoubleTap = { if (scale > 1.05f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f },
+                    onLongPress = { holding = true },
+                    onPress = {
+                        tryAwaitRelease()
+                        holding = false
+                    },
+                )
             },
     ) {
         @Composable
@@ -191,7 +197,7 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
         }
 
         when (mode) {
-            CompareMode.After -> Layer(afterBmp)
+            CompareMode.After -> if (holding && !gestureOn) { Layer(before); Tag("Asli", Alignment.TopStart) } else Layer(afterBmp)
             CompareMode.Before -> Layer(before)
             CompareMode.Side -> Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) { Layer(before); Tag("Asli", Alignment.TopStart) }

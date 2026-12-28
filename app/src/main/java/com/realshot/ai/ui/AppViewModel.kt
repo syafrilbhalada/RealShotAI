@@ -924,6 +924,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelVideo() { videoCancel = true }
 
+    /** Tulis segera yang masih tertunda (dipanggil sebelum aplikasi ditutup). File kecil, aman di thread utama. */
+    fun flushPending() {
+        val s = session ?: return
+        try {
+            cropPersistJob?.cancel()
+            store.saveCrop(s.meta.id, crop)
+            if (settings.autoSaveHistory) synchronized(s) { s.meta = store.saveParams(s.meta, params, null) }
+        } catch (_: Exception) {
+        }
+    }
+
     fun dismissVideoExport() {
         if (!videoUi.running) videoUi = VideoExportUi()
     }

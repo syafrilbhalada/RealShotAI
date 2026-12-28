@@ -1,5 +1,6 @@
 package com.realshot.ai.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -38,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,27 +51,39 @@ import com.realshot.ai.Screen
 import com.realshot.ai.engine.Groups
 import com.realshot.ai.engine.Params
 
-private enum class Tool(val label: String, val group: String?) {
-    Video("Video", null),
-    Crop("Crop", null),
-    Light("Cahaya", Groups.LIGHT),
-    Color("Warna", Groups.COLOR),
-    Detail("Detail", Groups.DETAIL),
-    Skin("Kulit", Groups.SKIN),
-    Camera("Kamera", Groups.CAMERA),
-    Effects("Efek", Groups.EFFECTS),
-    Double("Double Exposure", null),
-    Hair("Rambut", null),
-    Select("Selektif", null),
-    Hsl("HSL", null),
-    Curve("Curve", null),
-    Balance("Color Balance", Groups.BALANCE),
-    Grading("Grading", Groups.GRADING),
-    Histogram("Histogram", null),
+private enum class Tool(val label: String, val group: String?, val icon: ImageVector) {
+    Video("Video", null, RsIcons.Video),
+    Crop("Crop", null, RsIcons.Crop),
+    Light("Cahaya", Groups.LIGHT, RsIcons.Light),
+    Color("Warna", Groups.COLOR, RsIcons.Color_),
+    Detail("Detail", Groups.DETAIL, RsIcons.Detail),
+    Skin("Kulit", Groups.SKIN, RsIcons.Skin),
+    Camera("Kamera", Groups.CAMERA, RsIcons.Camera),
+    Effects("Efek", Groups.EFFECTS, RsIcons.Effects),
+    Double("Double", null, RsIcons.Double),
+    Hair("Rambut", null, RsIcons.Hair),
+    Select("Selektif", null, RsIcons.Select),
+    Hsl("HSL", null, RsIcons.Hsl),
+    Curve("Curve", null, RsIcons.Curve),
+    Balance("Balance", Groups.BALANCE, RsIcons.Balance),
+    Grading("Grading", Groups.GRADING, RsIcons.Grading),
+    Histogram("Histogram", null, RsIcons.Histogram),
+}
+
+/** True bila alat ini sedang mengubah hasil (untuk titik penanda dan tombol reset per alat). */
+private fun isModified(vm: AppViewModel, t: Tool): Boolean {
+    val p = vm.params
+    return when (t) {
+        Tool.Crop -> !vm.crop.isIdentity
+        Tool.Double -> vm.session?.de?.overlay != null
+        Tool.Hair -> Params.group(Groups.HAIR).any { p[it.key] != it.default }
+        Tool.Select -> com.realshot.ai.engine.SelectiveEngine.isActive(p)
+        else -> t.group != null && Params.group(t.group).any { p[it.key] != it.default }
+    }
 }
 
 @Composable
-fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
+fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit, sheetOpen: Boolean = false) {
     val s = vm.session
     if (s == null) {
         EmptyEditor(vm, go)
@@ -105,7 +121,8 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
     ) else null
 
     var panelOpen by rememberSaveable { mutableStateOf(true) }
-    var menuOpen by remember { mutableStateOf(false) }
+    var compareOpen by remember { mutableStateOf(false) }
+    BackHandler(enabled = panelOpen && !sheetOpen) { panelOpen = false }
     LaunchedEffect(vm.editorTool) { panelOpen = true; vm.refreshShown() }
     val cropTool = tool == Tool.Crop
     val gestureFinal = if (cropTool) CanvasGesture(
@@ -115,21 +132,11 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
     val before = vm.shownBefore ?: s.previewBmp
 
     Column(Modifier.fillMaxSize()) {
-        // ---- bilah atas (ramping)
+        // ---- bilah atas: hanya judul proyek dan export
         Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Box {
-                TopAction("☰") { menuOpen = true }
-                androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    for (sc in Screen.values()) {
-                        if (sc == Screen.Double) continue
-                        androidx.compose.material3.DropdownMenuItem(text = { Text(sc.label) }, onClick = { menuOpen = false; go(sc) })
-                    }
-                }
-            }
             Column(Modifier.weight(1f)) {
                 Text(s.meta.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
                 Text(
@@ -137,10 +144,6 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                     fontSize = 10.sp, color = Muted,
                 )
             }
-            TopAction("↶", enabled = vm.undoCount > 0) { vm.undo() }
-            TopAction("↷", enabled = vm.redoCount > 0) { vm.redo() }
-            TopAction("⟲", enabled = !vm.params.isIdentity()) { confirmReset = true }
-            Spacer(Modifier.width(6.dp))
             GradientPill(if (s.meta.isVideo) "Export video" else "Export", onClick = { showExport = true })
         }
 
@@ -149,33 +152,6 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
             CompareView(before, after, mode, Modifier.fillMaxSize(), canvasGesture = gestureFinal)
             if (cropTool && after != null) CropOverlay(vm, after.width, after.height, Modifier.fillMaxSize())
             if (vm.rendering) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).height(2.dp), color = Amber, trackColor = Color.Transparent)
-
-            // mode perbandingan (melayang, transparan)
-            Row(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Panel.copy(alpha = 0.55f)).padding(3.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    for (m in CompareMode.values()) {
-                        val sel = mode == m
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (sel) Amber else Color.Transparent)
-                                .clickable(enabled = !deActive && !cropTool) { modeName = m.name }
-                                .padding(horizontal = 11.dp, vertical = 5.dp),
-                        ) {
-                            Text(m.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (sel) Color(0xFF1A1200) else Color(0xFFD8D8D8))
-                        }
-                    }
-                }
-                FloatChip("⤢") { showFull = true }
-                FloatChip("ⓘ") { showInfo = true }
-            }
 
             // bawah: petunjuk, popup transparan, tab alat
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
@@ -191,6 +167,43 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                             .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
+                if (compareOpen) {
+                    Row(
+                        Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(50)).background(Panel.copy(alpha = 0.85f)).padding(3.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        for (m in CompareMode.values()) {
+                            val sel = mode == m
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (sel) Amber else Color.Transparent)
+                                    .clickable(enabled = !deActive && !cropTool) { modeName = m.name; compareOpen = false }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(m.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (sel) Color(0xFF1A1200) else Color(0xFFD8D8D8))
+                            }
+                        }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ActionGroup {
+                        ActionIcon(RsIcons.Undo, "Undo", enabled = vm.undoCount > 0) { vm.undo() }
+                        ActionIcon(RsIcons.Redo, "Redo", enabled = vm.redoCount > 0) { vm.redo() }
+                        ActionIcon(RsIcons.Reset, "Reset semua", enabled = !vm.params.isIdentity()) { confirmReset = true }
+                    }
+                    ActionGroup {
+                        ActionIcon(RsIcons.Compare, "Bandingkan", enabled = !deActive && !cropTool, active = mode != CompareMode.After) { compareOpen = !compareOpen }
+                        ActionIcon(RsIcons.Fullscreen, "Layar penuh") { showFull = true }
+                        ActionIcon(RsIcons.Info, "Asal gambar") { showInfo = true }
+                    }
+                }
                 if (panelOpen) {
                     val shape = RoundedCornerShape(18.dp)
                     Column(
@@ -200,36 +213,45 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
                             .clip(shape)
                             .background(Panel.copy(alpha = 0.62f))
                             .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
-                            .heightIn(max = 300.dp)
+                            .heightIn(max = 260.dp)
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        PanelHeader(vm, tool) { panelOpen = false }
                         ToolPanel(vm, tool)
                     }
                     Spacer(Modifier.height(6.dp))
                 }
-                // tab alat (garis bawah); ketuk tab aktif untuk menutup/membuka popup
-                Box(Modifier.fillMaxWidth().background(Panel.copy(alpha = 0.78f))) {
+                // tab alat berikon; ketuk tab aktif untuk menutup/membuka popup
+                Box(Modifier.fillMaxWidth().background(Panel.copy(alpha = 0.88f))) {
                     LazyRow(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         items(Tool.values().filter { it != Tool.Video || s.meta.isVideo }) { t ->
                             val sel = tool == t
+                            val modified = isModified(vm, t)
                             Column(
-                                Modifier.clickable {
-                                    if (sel) panelOpen = !panelOpen else { vm.editorTool = t.name; panelOpen = true }
-                                }.padding(horizontal = 10.dp).padding(top = 8.dp),
+                                Modifier
+                                    .width(60.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (sel && panelOpen) Amber.copy(alpha = 0.14f) else Color.Transparent)
+                                    .clickable {
+                                        if (sel) panelOpen = !panelOpen else { vm.editorTool = t.name; panelOpen = true }
+                                    }
+                                    .padding(vertical = 5.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
+                                Box {
+                                    Icon(t.icon, contentDescription = t.label, tint = if (sel) Amber else Color(0xFFCFCFD4), modifier = Modifier.size(20.dp))
+                                    if (modified) Box(Modifier.align(Alignment.TopEnd).size(5.dp).background(Amber, CircleShape))
+                                }
                                 Text(
-                                    t.label, fontSize = 13.sp,
+                                    t.label, fontSize = 10.sp, maxLines = 1,
                                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (sel) Amber else Color(0xFFBDBDBD),
-                                    modifier = Modifier.padding(bottom = 6.dp),
+                                    color = if (sel) Amber else Muted,
                                 )
-                                Box(Modifier.height(2.dp).width(24.dp).background(if (sel && panelOpen) Amber else Color.Transparent, RoundedCornerShape(2.dp)))
                             }
                         }
                     }
@@ -270,20 +292,44 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit) {
 }
 
 @Composable
-private fun FloatChip(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(32.dp).clip(CircleShape).background(Panel.copy(alpha = 0.55f)).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 15.sp, color = Color(0xFFECECEC)) }
+private fun ActionGroup(content: @Composable () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Panel.copy(alpha = 0.72f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50)).padding(horizontal = 4.dp),
+    ) { content() }
 }
 
 @Composable
-private fun TopAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun ActionIcon(icon: ImageVector, label: String, enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(40.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 18.sp, color = if (enabled) Color(0xFFECECEC) else Muted.copy(alpha = 0.4f))
+        Icon(
+            icon, contentDescription = label, modifier = Modifier.size(20.dp),
+            tint = if (!enabled) Muted.copy(alpha = 0.35f) else if (active) Amber else Color(0xFFECECEC),
+        )
+    }
+}
+
+/** Judul popup alat: nama, reset khusus alat ini, dan tutup. */
+@Composable
+private fun PanelHeader(vm: AppViewModel, tool: Tool, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(tool.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        val canReset = (tool.group != null || tool == Tool.Hair) && isModified(vm, tool)
+        if (canReset) {
+            Text(
+                "Reset", fontSize = 12.sp, color = Amber,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                    val group = if (tool == Tool.Hair) Groups.HAIR else tool.group!!
+                    vm.applyDiscrete(vm.params.withAll(Params.group(group).associate { it.key to it.default }))
+                }.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+        Box(Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Icon(RsIcons.Close, contentDescription = "Tutup panel", tint = Muted, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
@@ -335,16 +381,20 @@ private fun AnalysisPct(v: Float) = "${(v * 100f).toInt()}%"
 @Composable
 private fun EmptyEditor(vm: AppViewModel, go: (Screen) -> Unit) {
     val pick = rememberImagePicker { vm.importUri(it) }
+    val pickVideo = rememberVideoPicker { vm.importVideoUri(it) }
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Belum ada gambar", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Text("Import gambar untuk mulai mengedit, atau buka proyek dari Riwayat. Double Exposure tersedia di dalam editor memakai foto yang sedang Anda edit.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GradientPill("Import Image", onClick = pick)
-            OutlinedButton(onClick = { go(Screen.History) }) { Text("Riwayat") }
-        }
+        Text("REALSHOT", fontSize = 12.sp, letterSpacing = 4.sp, color = Amber, fontWeight = FontWeight.SemiBold)
+        Text("Mulai dari foto atau video", fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 8.dp))
+        Text(
+            "Semua diproses di perangkat Anda. Tahan gambar di editor untuk melihat versi asli.",
+            color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 10.dp),
+        )
+        GradientPill("Import Image", onClick = pick, modifier = Modifier.fillMaxWidth())
+        OutlinedButton(onClick = pickVideo, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Import Video") }
+        TextButton(onClick = { go(Screen.History) }) { Text("Buka dari Riwayat") }
     }
 }

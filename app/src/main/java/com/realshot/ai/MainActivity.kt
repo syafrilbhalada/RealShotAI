@@ -1,9 +1,11 @@
 package com.realshot.ai
 
+import android.app.Activity
 import android.graphics.Color as AColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -24,15 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -48,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,17 +59,20 @@ import com.realshot.ai.ui.Ink
 import com.realshot.ai.ui.Muted
 import com.realshot.ai.ui.Panel
 import com.realshot.ai.ui.PresetsScreen
+import com.realshot.ai.ui.MenuSheet
+import com.realshot.ai.ui.RsIcons
 import com.realshot.ai.ui.RealShotTheme
 import com.realshot.ai.ui.SettingsScreen
 
-enum class Screen(val label: String, val icon: ImageVector) {
-    Home("Home", Icons.Filled.Home),
-    Edit("Edit", Icons.Filled.Edit),
-    Auto("Auto", Icons.Filled.Star),
-    Double("Double", Icons.Filled.AddCircle),
-    Presets("Preset", Icons.Filled.Favorite),
-    History("Riwayat", Icons.Filled.DateRange),
-    Settings("Atur", Icons.Filled.Settings),
+/** Editor adalah satu-satunya layar; menu lain muncul sebagai lembar dari bawah. */
+enum class Screen(val label: String, val title: String, val icon: ImageVector) {
+    Home("Buka", "Buka & mulai", RsIcons.Open),
+    Edit("Editor", "Editor", RsIcons.Editor),
+    Auto("Auto", "Auto Realism", RsIcons.Auto),
+    Double("Double", "Double Exposure", RsIcons.Double),
+    Presets("Preset", "Preset", RsIcons.Preset),
+    History("Riwayat", "Riwayat proyek", RsIcons.History),
+    Settings("Atur", "Pengaturan", RsIcons.Settings),
 }
 
 class MainActivity : ComponentActivity() {
@@ -92,17 +92,18 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun RealShotApp(vm: AppViewModel = viewModel()) {
-    var screenName by rememberSaveable { mutableStateOf(Screen.Home.name) }
-    val screen = Screen.valueOf(screenName)
+    var sheetName by rememberSaveable { mutableStateOf<String?>(null) }
+    val sheet = sheetName?.let { Screen.valueOf(it) }
+    var confirmExit by remember { mutableStateOf(false) }
+    val activity = LocalContext.current as? Activity
     val go: (Screen) -> Unit = { target ->
-        when {
-            // Double Exposure kini bagian dari editor: foto yang sedang diedit otomatis menjadi Image 1.
-            target == Screen.Double -> { vm.openTool("Double"); screenName = Screen.Edit.name }
-            target == Screen.Edit && screen == Screen.Edit && vm.editorTool == "Double" -> { vm.openTool("Light") }
-            else -> screenName = target.name
+        when (target) {
+            Screen.Edit -> sheetName = null
+            // Double Exposure adalah bagian dari editor: foto yang sedang diedit otomatis menjadi Image 1.
+            Screen.Double -> { vm.openTool("Double"); sheetName = null }
+            else -> sheetName = target.name
         }
     }
-    val highlighted = if (screen == Screen.Edit && vm.editorTool == "Double") Screen.Double else screen
     val snack = remember { SnackbarHostState() }
 
     LaunchedEffect(vm.message) {
@@ -113,6 +114,9 @@ fun RealShotApp(vm: AppViewModel = viewModel()) {
         }
     }
 
+    // Tombol kembali: tutup lembar/panel dulu (ditangani lebih dalam), lalu konfirmasi keluar.
+    BackHandler { confirmExit = true }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -121,22 +125,29 @@ fun RealShotApp(vm: AppViewModel = viewModel()) {
     ) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (screen) {
-                    Screen.Home -> HomeScreen(vm, go)
-                    Screen.Edit -> EditorScreen(vm, go)
-                    Screen.Auto -> AutoScreen(vm, go)
-                    Screen.Double -> EditorScreen(vm, go)
-                    Screen.Presets -> PresetsScreen(vm, go)
-                    Screen.History -> HistoryScreen(vm, go)
-                    Screen.Settings -> SettingsScreen(vm)
+                EditorScreen(vm, go, sheetOpen = sheet != null)
+                if (sheet != null) {
+                    BackHandler { sheetName = null }
+                    MenuSheet(sheet.title, onClose = { sheetName = null }) {
+                        when (sheet) {
+                            Screen.Home -> HomeScreen(vm, go)
+                            Screen.Auto -> AutoScreen(vm, go)
+                            Screen.Presets -> PresetsScreen(vm, go)
+                            Screen.History -> HistoryScreen(vm, go)
+                            Screen.Settings -> SettingsScreen(vm)
+                            Screen.Edit, Screen.Double -> Unit
+                        }
+                    }
                 }
                 if (vm.analyzing) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = Amber)
                 }
                 SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
             }
-            val immersive = (screen == Screen.Edit || screen == Screen.Double) && vm.session != null
-            if (!immersive) BottomBar(highlighted, go)
+            BottomBar(sheet ?: Screen.Edit) { target ->
+                // ketuk menu yang sedang terbuka untuk menutupnya
+                if (target == sheet) sheetName = null else go(target)
+            }
         }
         val b = vm.busy
         if (b != null) {
@@ -148,34 +159,55 @@ fun RealShotApp(vm: AppViewModel = viewModel()) {
             }
         }
     }
+
+    if (confirmExit) {
+        val exporting = vm.exportUi.running || vm.videoUi.running
+        AlertDialog(
+            onDismissRequest = { confirmExit = false },
+            title = { Text("Keluar dari RealShot?") },
+            text = {
+                Text(
+                    when {
+                        exporting -> "Export masih berjalan dan akan dibatalkan jika Anda keluar."
+                        vm.session == null -> "Aplikasi akan ditutup."
+                        vm.settings.autoSaveHistory -> "Proyek Anda tersimpan di Riwayat dan bisa dilanjutkan nanti."
+                        else -> "Simpan otomatis dimatikan, jadi penyesuaian yang belum diexport akan hilang."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmExit = false
+                    vm.cancelVideo()
+                    vm.flushPending()
+                    activity?.finish()
+                }) { Text("Keluar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("Batal") } },
+        )
+    }
 }
 
 @Composable
-private fun BottomBar(current: Screen, go: (Screen) -> Unit) {
+private fun BottomBar(current: Screen, onTap: (Screen) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Panel)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             for (s in Screen.values()) {
+                if (s == Screen.Double) continue
                 val sel = s == current
                 Column(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { go(s) }
-                        .padding(vertical = 2.dp),
+                        .clickable { onTap(s) }
+                        .padding(vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (sel) Amber.copy(alpha = 0.16f) else Color.Transparent)
-                            .padding(horizontal = 14.dp, vertical = 3.dp),
-                    ) {
-                        Icon(s.icon, contentDescription = s.label, tint = if (sel) Amber else Muted, modifier = Modifier.size(22.dp))
-                    }
+                    Icon(s.icon, contentDescription = s.label, tint = if (sel) Amber else Muted, modifier = Modifier.size(22.dp))
                     Text(
                         s.label, fontSize = 10.sp, maxLines = 1,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,

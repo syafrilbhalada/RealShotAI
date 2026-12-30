@@ -436,19 +436,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Buka editor pada tab tertentu; dipakai menu Double dan kartu di Home. */
     fun openTool(name: String) { editorTool = name }
 
-    fun setDeOverlay(uri: Uri) {
+    fun setDeOverlay(uri: Uri) = loadDeOverlay({ id -> store.copyDeOverlay(id, uri) })
+
+    /** Pakai pola bawaan sebagai Image 2, dengan blend dan opacity awal yang samar. */
+    fun setDePattern(p: DePattern) = loadDeOverlay({ id -> store.copyDeAsset(id, p.asset) }) { de ->
+        de.settings = ExposureSettings(blend = p.blend, opacity = p.opacity)
+        de.resetLayer()
+        de.gradEnabled = false
+        de.template = null
+    }
+
+    private fun loadDeOverlay(copy: (String) -> Unit, onLoaded: (DeState) -> Unit = {}) {
         val s = session ?: return
         viewModelScope.launch {
             busy = "Memuat Image 2…"
             try {
                 val bmp = withContext(Dispatchers.IO) {
-                    store.copyDeOverlay(s.meta.id, uri)
+                    copy(s.meta.id)
                     ImageIO.decode(store.deOverlayFile(s.meta.id), 1600)
                 }
                 if (session !== s) return@launch
                 val first = s.de.overlay == null
                 s.de.overlay = bmp
                 if (first) s.de.resetLayer()
+                onLoaded(s.de)
                 s.de.version++
                 busy = null
                 persistDe()

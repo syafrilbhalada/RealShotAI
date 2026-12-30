@@ -66,6 +66,16 @@ val DE_TEMPLATES = listOf(
     ),
 )
 
+/** Pola bawaan (assets/patterns) yang bisa dipakai langsung sebagai Image 2. */
+class DePattern(val name: String, val asset: String, val blend: BlendMode, val opacity: Float)
+
+val DE_PATTERNS = listOf(
+    DePattern("Bintik abu", "patterns/bintik_abu.png", BlendMode.SoftLight, 0.25f),
+    DePattern("Garis abu", "patterns/garis_abu.png", BlendMode.SoftLight, 0.12f),
+    DePattern("Bintik transparan", "patterns/bintik_transparan.png", BlendMode.Normal, 1.0f),
+    DePattern("Garis transparan", "patterns/garis_transparan.png", BlendMode.Normal, 1.0f),
+)
+
 /** Kunci perubahan visual: dipakai untuk memicu render ulang, cache layer/mask, dan penyimpanan. */
 data class DeKey(
     val overlayId: Int,
@@ -195,6 +205,7 @@ fun DoubleExposurePanel(vm: AppViewModel) {
             fontSize = 12.sp, color = Muted,
         )
         Button(onClick = pick) { Text("Pilih Image 2") }
+        PatternRow(vm)
         Text("Template tersedia setelah Image 2 dipilih.", fontSize = 11.sp, color = Muted)
         return
     }
@@ -203,6 +214,8 @@ fun DoubleExposurePanel(vm: AppViewModel) {
         OutlinedButton(onClick = pick) { Text("Ganti Image 2", fontSize = 12.sp) }
         TextButton(onClick = { vm.clearDe() }) { Text("Hapus layer", fontSize = 12.sp) }
     }
+
+    PatternRow(vm)
 
     SubLabel("Mode sentuh pada pratinjau")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -272,6 +285,16 @@ fun DoubleExposurePanel(vm: AppViewModel) {
         "Layer ini ikut tersimpan pada proyek dan diterapkan saat Export. Slider edit lain (warna, kulit, dll) tetap memengaruhi foto dasar.",
         fontSize = 11.sp, color = Muted,
     )
+}
+
+@Composable
+private fun PatternRow(vm: AppViewModel) {
+    SubLabel("Pola bawaan (menggantikan Image 2)")
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(DE_PATTERNS) { p ->
+            RsChip(selected = false, onClick = { vm.setDePattern(p) }, label = { Text(p.name, fontSize = 12.sp) })
+        }
+    }
 }
 
 private fun colorBlendLabel(v: Float): String = when {

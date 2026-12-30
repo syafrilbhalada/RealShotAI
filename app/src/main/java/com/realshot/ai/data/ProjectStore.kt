@@ -200,6 +200,10 @@ class ProjectStore(private val ctx: Context) {
             ?: throw java.io.IOException("Tidak dapat membuka gambar layer")
     }
 
+    fun copyDeAsset(id: String, asset: String) {
+        ctx.assets.open(asset).use { i -> deOverlayFile(id).outputStream().use { i.copyTo(it) } }
+    }
+
     fun saveDe(id: String, json: String, mask: ByteArray?) {
         atomicWrite(File(dir(id), "de.json"), json)
         if (mask != null) File(dir(id), "de_mask.bin").writeBytes(mask)

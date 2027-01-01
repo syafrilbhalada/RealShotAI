@@ -76,6 +76,46 @@ object Presets {
             ),
             mapOf(CurveChannel.MASTER to listOf(CurvePoint(0f, 0.05f), CurvePoint(0.3f, 0.27f), CurvePoint(0.7f, 0.73f), CurvePoint(1f, 0.97f))),
         ),
+        Preset(
+            "golden_hour", "Golden Hour", "Cahaya sore hangat dengan highlight lembut.",
+            AutoProfile(wb = 0.5f),
+            mapOf("temperature" to 16f, "tint" to 3f, "highlights" to -14f, "shadows" to 12f, "vibrance" to 8f, "contrast" to 4f, "vignette" to 6f),
+        ),
+        Preset(
+            "clean_bright", "Clean Bright", "Terang, bersih, dan segar untuk foto sehari-hari.",
+            AutoProfile(exposure = 1.1f),
+            mapOf("exposure" to 8f, "shadows" to 16f, "highlights" to -8f, "whites" to 8f, "vibrance" to 6f, "clarity" to 3f),
+        ),
+        Preset(
+            "moody", "Moody Dark", "Gelap dan dramatis dengan warna tertahan.",
+            AutoProfile(exposure = 0.6f),
+            mapOf("exposure" to -12f, "contrast" to 14f, "blacks" to -10f, "saturation" to -14f, "clarity" to 10f, "vignette" to 18f),
+        ),
+        Preset(
+            "cinematic", "Cinematic", "Highlight hangat dan bayangan kebiruan.",
+            AutoProfile(),
+            mapOf("contrast" to 10f, "saturation" to -6f, "fade" to 6f, "sp_hi_hue" to 35f, "sp_hi_sat" to 18f, "sp_sh_hue" to 195f, "sp_sh_sat" to 20f, "vignette" to 10f),
+        ),
+        Preset(
+            "vintage", "Vintage", "Warna pudar hangat dengan grain halus.",
+            AutoProfile(camera = 0.7f),
+            mapOf("fade" to 22f, "contrast" to -6f, "saturation" to -16f, "temperature" to 10f, "grain" to 24f, "grainSize" to 35f, "sp_sh_hue" to 30f, "sp_sh_sat" to 14f),
+        ),
+        Preset(
+            "food", "Makanan", "Warna makanan lebih menggugah dan detail jelas.",
+            AutoProfile(wb = 0.6f),
+            mapOf("temperature" to 6f, "vibrance" to 18f, "saturation" to 6f, "texture" to 14f, "clarity" to 8f, "shadows" to 8f, "sharpness" to 10f),
+        ),
+        Preset(
+            "chat_photo", "Foto Kiriman Chat", "Tampilan foto ponsel yang dikirim lewat chat: sedikit lunak dan bernoise.",
+            AutoProfile(detail = 0.6f),
+            mapOf("clarity" to -6f, "sharpness" to 6f, "sensorNoise" to 18f, "highlightRolloff" to 25f, "saturation" to -3f, "contrast" to 3f),
+        ),
+        Preset(
+            "mono", "Hitam Putih", "Monokrom dengan kontras sedang dan grain tipis.",
+            AutoProfile(color = 0f),
+            mapOf("saturation" to -100f, "vibrance" to -100f, "contrast" to 12f, "clarity" to 8f, "grain" to 16f, "grainSize" to 30f),
+        ),
     )
 
     fun byId(id: String): Preset? = all.firstOrNull { it.id == id }

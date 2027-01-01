@@ -103,21 +103,34 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit, sheetOpen: Boolean = fa
 
     val gesture = if (hairBrush) CanvasGesture(
         paint = true,
-        onTransform = { _, _, _ -> },
-        onStrokeStart = { hs.beginStroke() },
+        onTransform = { _, _, _, _ -> },
+        onStrokeStart = { vm.strokeStarted(); hs.beginStroke() },
         onStroke = { x0, y0, x1, y1 -> hs.stroke(x0, y0, x1, y1) },
-        onStrokeEnd = { vm.persistHair() },
+        onStrokeEnd = { vm.strokeEnded(); vm.persistHair() },
+        brushRadius = { hs.brushSize },
+        erasing = { hs.tool == HairTool.Erase },
     ) else if (deActive) CanvasGesture(
         paint = de.tool != DeTool.Move,
-        onTransform = { pan, zoom, rot ->
-            de.tx = (de.tx + pan.x).coerceIn(-1.5f, 1.5f)
-            de.ty = (de.ty + pan.y).coerceIn(-1.5f, 1.5f)
-            de.scaleK = (de.scaleK * zoom).coerceIn(0.2f, 5f)
+        onTransform = { q, pan, zoom, rot ->
+            // skala dan putaran berpusat di antara kedua jari, bukan di tengah gambar
+            val newScale = (de.scaleK * zoom).coerceIn(0.2f, 5f)
+            val k = newScale / de.scaleK
+            val w = de.pw.toFloat(); val h = de.ph.toFloat()
+            val vx = (0.5f + de.tx - q.x) * w; val vy = (0.5f + de.ty - q.y) * h
+            val a = Math.toRadians(rot.toDouble())
+            val cos = kotlin.math.cos(a).toFloat(); val sin = kotlin.math.sin(a).toFloat()
+            val cx = q.x + (vx * cos - vy * sin) * k / w + pan.x
+            val cy = q.y + (vx * sin + vy * cos) * k / h + pan.y
+            de.tx = (cx - 0.5f).coerceIn(-1.5f, 1.5f)
+            de.ty = (cy - 0.5f).coerceIn(-1.5f, 1.5f)
+            de.scaleK = newScale
             de.rot = (((de.rot + rot) + 180f) % 360f + 360f) % 360f - 180f
         },
-        onStrokeStart = { de.beginStroke() },
+        onStrokeStart = { vm.strokeStarted(); de.beginStroke() },
         onStroke = { x0, y0, x1, y1 -> de.paint(x0, y0, x1, y1) },
-        onStrokeEnd = { vm.persistDe() },
+        onStrokeEnd = { vm.strokeEnded(); vm.persistDe() },
+        brushRadius = { de.brushSize },
+        erasing = { de.tool == DeTool.Erase },
     ) else null
 
     var panelOpen by rememberSaveable { mutableStateOf(true) }
@@ -126,7 +139,7 @@ fun EditorScreen(vm: AppViewModel, go: (Screen) -> Unit, sheetOpen: Boolean = fa
     LaunchedEffect(vm.editorTool) { panelOpen = true; vm.refreshShown() }
     val cropTool = tool == Tool.Crop
     val gestureFinal = if (cropTool) CanvasGesture(
-        paint = false, onTransform = { _, _, _ -> }, onStrokeStart = {}, onStroke = { _, _, _, _ -> }, onStrokeEnd = {},
+        paint = false, onTransform = { _, _, _, _ -> }, onStrokeStart = {}, onStroke = { _, _, _, _ -> }, onStrokeEnd = {},
     ) else gesture
     val after = vm.shownAfter ?: vm.rendered
     val before = vm.shownBefore ?: s.previewBmp

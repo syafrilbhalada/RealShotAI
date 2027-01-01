@@ -172,6 +172,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var layerCache: IntArray? = null
     private var maskKey: List<Any?>? = null
     private var maskCache: FloatArray? = null
+    private var baseKey: List<Any?>? = null
+    private var baseCache: IntArray? = null
+
+    /** Selama jari masih menggores, render penuh ditunda supaya kuas tetap lancar. */
+    @Volatile private var brushing = false
+    fun strokeStarted() { brushing = true }
+    fun strokeEnded() { brushing = false; requestRender() }
 
     init {
         refreshProjects()
@@ -307,7 +314,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun closeProject() {
         deJob?.cancel(); dePersistJob?.cancel(); hairWatch?.cancel(); hairPersistJob?.cancel()
         hairSourceReport = null; hairCheck = null
-        session = null; rendered = null; report = null; histogram = null
+        brushing = false; baseKey = null; baseCache = null; session = null; rendered = null; report = null; histogram = null
         shownAfter = null; shownBefore = null; shownBeforeKey = null; crop = CropSpec(); cropAspect = null; cropPersistJob?.cancel()
         params = EditParams(); undo.clear(); redo.clear(); syncUndo()
         autoItems = emptyList(); presetThumbs = emptyMap(); activePresetId = null
@@ -471,11 +478,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         deJob?.cancel()
         hairWatch?.cancel()
         hairWatch = viewModelScope.launch {
-            snapshotFlow { s.hair.version to s.hair.showMask }.collect { requestRender() }
+            snapshotFlow { s.hair.version to s.hair.showMask }.collect { if (!brushing) requestRender() }
         }
         deJob = viewModelScope.launch {
             snapshotFlow { s.de.key() }.collect {
-                requestRender()
+                if (!brushing) requestRender()
                 if (s.de.overlay != null) persistDe()
             }
         }
@@ -704,12 +711,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         renderRequests.trySend(Unit)
     }
 
+    /** Hasil pengaturan global; dipakai ulang bila hanya rambut/selektif/double exposure yang berubah. */
+    private fun renderBase(s: Session, p: EditParams): IntArray {
+        val values = ArrayList<Float>()
+        for ((i, d) in com.realshot.ai.engine.Params.defs.withIndex()) {
+            if (d.group == com.realshot.ai.engine.Groups.HAIR || d.key.startsWith("sel_")) continue
+            values.add(p.values[i])
+        }
+        val key = listOf<Any?>(System.identityHashCode(s), System.identityHashCode(s.mask), s.faceWidthPx, values, p.curves)
+        val cached = baseCache
+        if (key == baseKey && cached != null) return cached
+        return ImageProcessor.render(s.previewPx, s.pw, s.ph, p, RenderContext(s.mask, s.faceWidthPx))
+            .also { baseKey = key; baseCache = it }
+    }
+
     private fun renderOnce() {
         val s = session ?: return
         val p = params
         rendering = true
         try {
-            var out = ImageProcessor.render(s.previewPx, s.pw, s.ph, p, RenderContext(s.mask, s.faceWidthPx))
+            var out = renderBase(s, p)
             if (HairEngine.isActive(p)) {
                 val hm = hairMaskFor(s)
                 if (hm != null) out = HairEngine.apply(out, s.pw, s.ph, p, hm, s.mask)
@@ -795,6 +816,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Hitung ulang tampilan (dipanggil saat tab alat atau crop berubah). */
     fun refreshShown() {
+        if (brushing) { brushing = false; requestRender() }
         val s = session ?: return
         val r = rendered ?: return
         viewModelScope.launch(Dispatchers.Default) { computeShown(s, r) }

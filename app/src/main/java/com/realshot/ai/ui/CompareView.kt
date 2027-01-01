@@ -1,5 +1,13 @@
 package com.realshot.ai.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,11 +67,19 @@ enum class CompareMode(val label: String) {
 /** Gestur kanvas khusus (mis. Double Exposure): menggantikan zoom/geser saat aktif. Koordinat dalam fraksi gambar 0..1. */
 class CanvasGesture(
     val paint: Boolean,
-    val onTransform: (pan: Offset, zoom: Float, rotationDeg: Float) -> Unit,
+    val onTransform: (centroid: Offset, pan: Offset, zoom: Float, rotationDeg: Float) -> Unit,
     val onStrokeStart: () -> Unit,
     val onStroke: (x0: Float, y0: Float, x1: Float, y1: Float) -> Unit,
     val onStrokeEnd: () -> Unit,
+    /** Jari-jari kuas sebagai pecahan sisi terpanjang gambar (untuk jejak langsung di layar). */
+    val brushRadius: () -> Float = { 0f },
+    val erasing: () -> Boolean = { false },
 )
+
+/** Jejak goresan yang digambar langsung; hasil render sebenarnya menyusul saat jari diangkat. */
+private class Trail(val erase: Boolean, val radius: Float) {
+    val points = mutableStateListOf<Offset>()
+}
 
 /**
  * Tampilan pratinjau dengan perbandingan before/after. Semua mode berbagi satu transformasi zoom/geser
@@ -77,6 +93,11 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
     var frac by remember { mutableFloatStateOf(0.5f) }
     var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }
     var holding by remember { mutableStateOf(false) }
+    val trails = remember { mutableStateListOf<Trail>() }
+    var stroking by remember { mutableStateOf(false) }
+    // hapus jejak begitu hasil render baru tiba
+    LaunchedEffect(after) { if (!stroking) trails.clear() else while (trails.size > 1) trails.removeAt(0) }
+    val modeNow by rememberUpdatedState(mode)
     val afterBmp = after ?: before
     val gestureNow by rememberUpdatedState(canvasGesture)
     val gestureOn = canvasGesture != null
@@ -101,10 +122,30 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
         return Offset(iw * k, ih * k)
     }
 
+    fun paneWidth(): Float = if (modeNow == CompareMode.Side) boxSize.width / 2f else boxSize.width.toFloat()
+
     fun clampOffset(o: Offset, s: Float): Offset {
-        val maxX = boxSize.width * (s - 1f) / 2f
+        val maxX = paneWidth() * (s - 1f) / 2f
         val maxY = boxSize.height * (s - 1f) / 2f
         return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+    }
+
+    /** Zoom dengan titik [q] (posisi jari) tetap di tempatnya, ditambah geseran [pan]. */
+    fun zoomAt(q: Offset, zoom: Float, pan: Offset) {
+        val pw = paneWidth()
+        val qx = if (modeNow == CompareMode.Side && q.x > pw) q.x - pw else q.x
+        val rel = Offset(qx - pw / 2f, q.y - boxSize.height / 2f)
+        val ns = (scale * zoom).coerceIn(1f, 8f)
+        val k = ns / scale
+        val next = rel - (rel - offset) * k + pan
+        scale = ns
+        offset = if (ns <= 1.001f) Offset.Zero else clampOffset(next, ns)
+    }
+
+    /** Posisi layar -> pecahan gambar tanpa dipotong ke 0..1 (dipakai memindah/menskala Image 2). */
+    fun rawFrac(p: Offset): Offset {
+        val d = dispSize()
+        return Offset((p.x - (boxSize.width - d.x) / 2f) / d.x, (p.y - (boxSize.height - d.y) / 2f) / d.y)
     }
 
     Box(
@@ -114,68 +155,70 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
             .onSizeChanged { boxSize = it }
             .pointerInput(gestureOn, gesturePaint) {
                 if (!gestureOn) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val ns = (scale * zoom).coerceIn(1f, 8f)
-                        scale = ns
-                        offset = if (ns <= 1.001f) Offset.Zero else clampOffset(offset + pan, ns)
-                    }
+                    detectTransformGestures { centroid, pan, zoom, _ -> zoomAt(centroid, zoom, pan) }
                 } else if (gesturePaint) {
                     // satu jari = melukis; dua jari = zoom / geser (goresan yang sedang berjalan dihentikan)
                     val slop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        var started = false
                         var multi = false
                         var prev = fracOf(down.position)
-                        var last = down.position
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val pressed = ev.changes.count { it.pressed }
-                            if (pressed == 0) {
-                                // ketukan singkat tanpa geser = satu titik
-                                if (!started && !multi) {
-                                    gestureNow?.onStrokeStart()
-                                    gestureNow?.onStroke(prev.x, prev.y, prev.x, prev.y)
-                                    gestureNow?.onStrokeEnd()
-                                } else if (started) gestureNow?.onStrokeEnd()
-                                break
+                        var trail: Trail? = null
+                        fun begin() {
+                            val g = gestureNow ?: return
+                            stroking = true
+                            g.onStrokeStart()
+                            trail = Trail(g.erasing(), g.brushRadius()).also { trails.add(it); it.points.add(prev) }
+                            g.onStroke(prev.x, prev.y, prev.x, prev.y)
+                        }
+                        fun end() {
+                            if (trail != null) {
+                                trail = null
+                                stroking = false
+                                gestureNow?.onStrokeEnd()
                             }
-                            if (pressed >= 2) {
-                                if (started) { gestureNow?.onStrokeEnd(); started = false }
-                                multi = true
-                                val z = ev.calculateZoom()
-                                val pan = ev.calculatePan()
-                                val ns = (scale * z).coerceIn(1f, 8f)
-                                scale = ns
-                                offset = if (ns <= 1.001f) Offset.Zero else clampOffset(offset + pan, ns)
-                                ev.changes.forEach { it.consume() }
-                            } else if (!multi) {
-                                val ch = ev.changes.first { it.pressed }
-                                if (!started && (ch.position - down.position).getDistance() > slop) {
-                                    started = true
-                                    gestureNow?.onStrokeStart()
-                                    gestureNow?.onStroke(prev.x, prev.y, prev.x, prev.y)
+                        }
+                        try {
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val pressed = ev.changes.count { it.pressed }
+                                if (pressed == 0) {
+                                    // ketukan singkat tanpa geser = satu titik
+                                    if (trail == null && !multi) begin()
+                                    break
                                 }
-                                if (started) {
-                                    val p = fracOf(ch.position)
-                                    gestureNow?.onStroke(prev.x, prev.y, p.x, p.y)
-                                    prev = p
-                                    ch.consume()
+                                if (pressed >= 2) {
+                                    end()
+                                    multi = true
+                                    zoomAt(ev.calculateCentroid(useCurrent = false), ev.calculateZoom(), ev.calculatePan())
+                                    ev.changes.forEach { it.consume() }
+                                } else if (!multi) {
+                                    val ch = ev.changes.first { it.pressed }
+                                    if (trail == null && (ch.position - down.position).getDistance() > slop) begin()
+                                    val t = trail
+                                    if (t != null) {
+                                        val p = fracOf(ch.position)
+                                        gestureNow?.onStroke(prev.x, prev.y, p.x, p.y)
+                                        t.points.add(p)
+                                        prev = p
+                                        ch.consume()
+                                    }
                                 }
-                                last = ch.position
                             }
+                        } finally {
+                            end()
                         }
                     }
                 } else {
-                    detectTransformGestures { _, pan, zoom, rot ->
+                    detectTransformGestures { centroid, pan, zoom, rot ->
                         val d = dispSize()
-                        gestureNow?.onTransform(Offset(pan.x / d.x, pan.y / d.y), zoom, rot)
+                        gestureNow?.onTransform(rawFrac(centroid), Offset(pan.x / d.x, pan.y / d.y), zoom, rot)
                     }
                 }
             }
             .pointerInput(gestureOn) {
                 if (!gestureOn) detectTapGestures(
-                    onDoubleTap = { if (scale > 1.05f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f },
+                    onDoubleTap = { at -> if (scale > 1.05f) { scale = 1f; offset = Offset.Zero } else zoomAt(at, 2.5f, Offset.Zero) },
                     onLongPress = { holding = true },
                     onPress = {
                         tryAwaitRelease()
@@ -193,6 +236,26 @@ fun CompareView(before: Bitmap, after: Bitmap?, mode: CompareMode, modifier: Mod
                 },
             ) {
                 Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                if (gesturePaint && trails.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
+                    val iw = afterNow.width.toFloat(); val ih = afterNow.height.toFloat()
+                    val k = minOf(size.width / iw, size.height / ih)
+                    val dw = iw * k; val dh = ih * k
+                    val left = (size.width - dw) / 2f; val top = (size.height - dh) / 2f
+                    for (t in trails) {
+                        if (t.points.isEmpty()) continue
+                        val color = if (t.erase) Color(0x8866CCFF) else Color(0x88FF3C50)
+                        val r = t.radius * maxOf(dw, dh)
+                        fun at(p: Offset) = Offset(left + p.x * dw, top + p.y * dh)
+                        if (t.points.size == 1) drawCircle(color, r, at(t.points[0]))
+                        else {
+                            val path = Path()
+                            val first = at(t.points[0])
+                            path.moveTo(first.x, first.y)
+                            for (i in 1 until t.points.size) { val q = at(t.points[i]); path.lineTo(q.x, q.y) }
+                            drawPath(path, color, style = Stroke(width = r * 2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        }
+                    }
+                }
             }
         }
 

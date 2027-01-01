@@ -70,12 +70,18 @@ fun VideoExportDialog(vm: AppViewModel, onClose: () -> Unit) {
     val ui = vm.videoUi
     var maxLong by remember { mutableStateOf(1280) }
     var high by remember { mutableStateOf(false) }
+    val duration = max(1L, s.meta.durationMs)
+    var start by remember(s.meta.id) { mutableFloatStateOf(0f) }
+    var end by remember(s.meta.id) { mutableFloatStateOf(duration.toFloat()) }
     val view = LocalView.current
     DisposableEffect(ui.running) {
         view.keepScreenOn = ui.running   // layar tetap menyala selama pemrosesan
         onDispose { view.keepScreenOn = false }
     }
-    fun opts() = VideoOptions(maxLong = maxLong, bitsPerPixel = if (high) 0.16f else 0.09f)
+    fun opts() = VideoOptions(
+        maxLong = maxLong, bitsPerPixel = if (high) 0.16f else 0.09f,
+        startMs = start.toLong(), endMs = if (end.toLong() >= duration) 0L else end.toLong(),
+    )
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) vm.exportVideo(opts()) else vm.message = "Izin penyimpanan diperlukan untuk menyimpan ke galeri (Android 9 ke bawah)"
     }
@@ -114,6 +120,9 @@ fun VideoExportDialog(vm: AppViewModel, onClose: () -> Unit) {
                     ui.error != null -> Text(ui.error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
                     else -> {
                         Text("Durasi ${clock(s.meta.durationMs)}. Pengaturan foto yang sama diterapkan ke setiap frame.", fontSize = 12.sp)
+                        Text("Potong durasi: ${clock(start.toLong())} – ${clock(end.toLong())}", fontSize = 12.sp, color = Muted)
+                        SlimSlider(value = start, onValueChange = { start = it.coerceAtMost(max(0f, end - 500f)) }, valueRange = 0f..duration.toFloat(), origin = 0f)
+                        SlimSlider(value = end, onValueChange = { end = it.coerceAtLeast(minOf(duration.toFloat(), start + 500f)) }, valueRange = 0f..duration.toFloat(), origin = 0f)
                         Text("Resolusi (sisi terpanjang)", fontSize = 12.sp, color = Muted)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for ((label, v) in listOf("480p" to 854, "720p" to 1280, "1080p" to 1920, "Asli" to 0)) {

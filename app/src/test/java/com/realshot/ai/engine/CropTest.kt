@@ -92,3 +92,13 @@ class CropTest {
         assertTrue(e[2] - e[0] >= 0.08f - 1e-4f)
     }
 }
+
+class PresetKeysTest {
+    @Test
+    fun everyPresetUsesKnownParamsAndUniqueIds() {
+        val keys = Params.defs.map { it.key }.toSet()
+        val all = com.realshot.ai.analysis.Presets.all
+        assertEquals(all.size, all.map { it.id }.toSet().size)
+        for (p in all) for (k in p.adds.keys) assertTrue("${p.id}: $k tidak dikenal", k in keys)
+    }
+}

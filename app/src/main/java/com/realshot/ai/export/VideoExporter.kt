@@ -47,6 +47,9 @@ class VideoOptions(
     val bitsPerPixel: Float,
     /** Mask wajah/rambut/area dihitung ulang tiap N frame. */
     val refreshEvery: Int = 6,
+    /** Potongan video: awal dan akhir dalam milidetik (akhir 0 = sampai selesai). */
+    val startMs: Long = 0L,
+    val endMs: Long = 0L,
 )
 
 class VideoResult(val uri: Uri, val width: Int, val height: Int, val bytes: Long, val frames: Int, val seconds: Float, val note: String)
@@ -128,6 +131,9 @@ object VideoExporter {
             val fps = if (vfmt.containsKey(MediaFormat.KEY_FRAME_RATE)) vfmt.getInteger(MediaFormat.KEY_FRAME_RATE).coerceIn(5, 60) else 30
             val durUs = if (vfmt.containsKey(MediaFormat.KEY_DURATION)) vfmt.getLong(MediaFormat.KEY_DURATION) else meta.durationMs * 1000L
             val hd = max(cw, ch) >= 1280
+            val startUs = (o.startMs * 1000L).coerceAtLeast(0L)
+            val endUs = if (o.endMs > o.startMs) o.endMs * 1000L else Long.MAX_VALUE
+            val spanUs = (min(endUs, durUs) - startUs).coerceAtLeast(1L)
 
             // ukuran proses (setelah rotasi tampilan) dan ukuran akhir (setelah crop, genap)
             val dW = if (rot90 and 1 == 1) ch else cw
@@ -172,6 +178,7 @@ object VideoExporter {
             dec.configure(vfmt, null, null, 0)
             dec.start()
             extractor.selectTrack(vIdx)
+            if (startUs > 0) extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
             val mux = MediaMuxer(tmp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer = mux
@@ -272,7 +279,11 @@ object VideoExporter {
                 val oi = dec.dequeueOutputBuffer(info, TIMEOUT_US)
                 if (oi >= 0) {
                     val eos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                    if (info.size > 0) {
+                    val pts = info.presentationTimeUs
+                    if (info.size > 0 && pts > endUs) {
+                        dec.releaseOutputBuffer(oi, false)
+                        decoderDone = true
+                    } else if (info.size > 0 && pts >= startUs) {
                         val image = dec.getOutputImage(oi)
                         if (image != null) {
                             val rect = image.cropRect
@@ -285,9 +296,9 @@ object VideoExporter {
                             image.close()
                             dec.releaseOutputBuffer(oi, false)
                             val out = processFrame(raw, rw0, rh0, frames)
-                            encodeFrame(out, info.presentationTimeUs)
+                            encodeFrame(out, pts - startUs)
                             frames++
-                            if (durUs > 0) onProgress((info.presentationTimeUs.toFloat() / durUs).coerceIn(0f, 0.98f), "Memproses frame $frames")
+                            onProgress(((pts - startUs).toFloat() / spanUs).coerceIn(0f, 0.98f), "Memproses frame $frames")
                         } else dec.releaseOutputBuffer(oi, false)
                     } else dec.releaseOutputBuffer(oi, false)
                     if (eos) decoderDone = true
@@ -308,11 +319,13 @@ object VideoExporter {
                 val afmt = ae.getTrackFormat(aIdx)
                 val buf = ByteBuffer.allocate(if (afmt.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) max(afmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE), 64 * 1024) else 256 * 1024)
                 val ai = MediaCodec.BufferInfo()
+                if (startUs > 0) ae.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                 while (true) {
                     buf.clear()
                     val n = ae.readSampleData(buf, 0)
-                    if (n < 0) break
-                    ai.set(0, n, ae.sampleTime, if ((ae.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                    if (n < 0 || ae.sampleTime > endUs) break
+                    if (ae.sampleTime < startUs) { ae.advance(); continue }
+                    ai.set(0, n, ae.sampleTime - startUs, if ((ae.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                     mux.writeSampleData(audioTrack, buf, ai)
                     ae.advance()
                 }
@@ -324,7 +337,7 @@ object VideoExporter {
             val note = "Video di-encode ulang H.264 ${ow}×${oh}, $fps fps." +
                 (if (audioCopied) " Audio disalin tanpa encode ulang." else if (aIdx < 0) " Video asli tanpa audio." else audioNote) +
                 if (needMasks) " Mask wajah/rambut/area dihitung ulang tiap ${o.refreshEvery} frame; koreksi kuas manual tidak ikut karena posisinya khusus frame acuan." else ""
-            return VideoResult(uri, ow, oh, tmp.length(), frames, if (durUs > 0) durUs / 1_000_000f else frames / fps.toFloat(), note)
+            return VideoResult(uri, ow, oh, tmp.length(), frames, if (durUs > 0) spanUs / 1_000_000f else frames / fps.toFloat(), note)
         } finally {
             try { decoder?.stop() } catch (_: Throwable) {}
             try { decoder?.release() } catch (_: Throwable) {}
